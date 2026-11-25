@@ -1,6 +1,7 @@
 package br.com.faro.web;
 
 import br.com.faro.dominio.*;
+import br.com.faro.imagem.MetadadosFoto;
 import br.com.faro.servico.NovoRelato;
 import br.com.faro.servico.RelatoService;
 import org.springframework.http.CacheControl;
@@ -19,9 +20,11 @@ import java.util.List;
 public class RelatoController {
 
     private final RelatoService servico;
+    private final MetadadosFoto metadados;
 
-    public RelatoController(RelatoService servico) {
+    public RelatoController(RelatoService servico, MetadadosFoto metadados) {
         this.servico = servico;
+        this.metadados = metadados;
     }
 
     public record CadastroResposta(RelatoPublico relato, List<MatchDto> matches) {}
@@ -34,8 +37,8 @@ public class RelatoController {
     @ResponseStatus(HttpStatus.CREATED)
     public CadastroResposta cadastrar(@RequestParam TipoRelato tipo,
                                       @RequestParam MultipartFile foto,
-                                      @RequestParam double latitude,
-                                      @RequestParam double longitude,
+                                      @RequestParam(required = false) Double latitude,
+                                      @RequestParam(required = false) Double longitude,
                                       @RequestParam String contato,
                                       @RequestParam(required = false) Especie especie,
                                       @RequestParam(required = false) Porte porte,
@@ -44,9 +47,21 @@ public class RelatoController {
                                       @RequestParam(required = false) String descricao,
                                       @RequestParam(required = false) Double raioKm,
                                       @RequestParam(required = false) Instant vistoEm) throws IOException {
-        validar(latitude, longitude, raioKm, contato, foto);
+        if (foto == null || foto.isEmpty()) throw new IllegalArgumentException("Envie uma foto.");
+        byte[] bytes = foto.getBytes();
+        // US03: sem coordenadas no formulário, usa o GPS gravado na foto
+        MetadadosFoto.Dados exif = metadados.ler(bytes);
+        if (latitude == null || longitude == null) {
+            if (!exif.temLocal()) {
+                throw new IllegalArgumentException("Informe a localização: a foto não tem GPS gravado.");
+            }
+            latitude = exif.latitude();
+            longitude = exif.longitude();
+        }
+        if (vistoEm == null) vistoEm = exif.tiradaEm();
+        validar(latitude, longitude, raioKm, contato);
         var cad = servico.cadastrar(new NovoRelato(tipo, especie, porte, situacao, nomePet, descricao,
-                contato.trim(), latitude, longitude, raioKm, vistoEm, foto.getBytes()));
+                contato.trim(), latitude, longitude, raioKm, vistoEm, bytes));
         return new CadastroResposta(RelatoPublico.de(cad.relato()), cad.matches().stream().map(MatchDto::de).toList());
     }
 
@@ -79,10 +94,15 @@ public class RelatoController {
         return RelatoPublico.de(servico.encerrar(id, corpo.reencontrado()));
     }
 
-    private static void validar(double lat, double lon, Double raio, String contato, MultipartFile foto) {
+    /** Lê GPS e hora da foto para o formulário preencher o local sozinho (US03). */
+    @PostMapping(path = "/metadados-foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MetadadosFoto.Dados metadadosFoto(@RequestParam MultipartFile foto) throws IOException {
+        return metadados.ler(foto.getBytes());
+    }
+
+    private static void validar(double lat, double lon, Double raio, String contato) {
         if (lat < -90 || lat > 90 || lon < -180 || lon > 180) throw new IllegalArgumentException("Coordenadas inválidas.");
         if (raio != null && (raio < 2 || raio > 30)) throw new IllegalArgumentException("O raio deve ficar entre 2 e 30 km.");
         if (contato == null || contato.isBlank()) throw new IllegalArgumentException("Informe um contato.");
-        if (foto == null || foto.isEmpty()) throw new IllegalArgumentException("Envie uma foto.");
     }
 }

@@ -86,6 +86,29 @@ class FluxoRelatoTest {
     }
 
     @Test
+    void semCoordenadasUsaOGpsDaFoto() throws Exception {
+        byte[] foto = getClass().getResourceAsStream("/foto-com-gps.jpg").readAllBytes();
+        String body = mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "foto.jpg", "image/jpeg", foto))
+                        .param("tipo", "ENCONTRADO").param("contato", "gps@exemplo.com").param("situacao", "VI_PASSANDO"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        JsonNode r = json.readTree(body).get("relato");
+        assertThat(r.get("latitude").asDouble()).isBetween(-23.551, -23.550);
+        assertThat(r.get("longitude").asDouble()).isBetween(-46.635, -46.633);
+
+        mvc.perform(multipart("/api/relatos/metadados-foto").file(new MockMultipartFile("foto", "foto.jpg", "image/jpeg", foto)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").isNumber());
+
+        // Foto sem GPS e sem coordenadas: pede a localização
+        mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "f.png", "image/png", png(animal(GRAMA, CARAMELO, null, 64, 64))))
+                        .param("tipo", "ENCONTRADO").param("contato", "x@y.com"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("localização")));
+    }
+
+    @Test
     void validaEntrada() throws Exception {
         mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "x.txt", "text/plain", "não é imagem".getBytes()))

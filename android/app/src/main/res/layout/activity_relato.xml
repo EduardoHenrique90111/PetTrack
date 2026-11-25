@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/titulo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/previaFoto"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/fundo_cartao"
+            android:contentDescription="@string/tirar_foto"
+            android:scaleType="centerCrop" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/botaoCamera"
+                style="@style/Botao"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/botao_verde"
+                android:text="@string/tirar_foto" />
+
+            <Button
+                android:id="@+id/botaoGaleria"
+                style="@style/Botao"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/botao_neutro"
+                android:text="@string/galeria"
+                android:textColor="@color/texto" />
+        </LinearLayout>
+
+        <Spinner
+            android:id="@+id/seletorEspecie"
+            style="@style/Campo" />
+
+        <Spinner
+            android:id="@+id/seletorPorte"
+            style="@style/Campo" />
+
+        <Spinner
+            android:id="@+id/seletorSituacao"
+            style="@style/Campo" />
+
+        <EditText
+            android:id="@+id/campoNome"
+            style="@style/Campo"
+            android:hint="@string/nome_pet"
+            android:importantForAutofill="no"
+            android:inputType="textPersonName" />
+
+        <EditText
+            android:id="@+id/campoRaio"
+            style="@style/Campo"
+            android:hint="@string/raio_km"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:text="10" />
+
+        <EditText
+            android:id="@+id/campoDetalhes"
+            style="@style/Campo"
+            android:hint="@string/detalhes"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine"
+            android:minLines="2" />
+
+        <Button
+            android:id="@+id/botaoLocal"
+            style="@style/Botao"
+            android:background="@drawable/botao_neutro"
+            android:text="@string/usar_localizacao"
+            android:textColor="@color/texto" />
+
+        <TextView
+            android:id="@+id/textoLocal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/verde" />
+
+        <Button
+            android:id="@+id/botaoEnviar"
+            style="@style/Botao"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/botao_laranja"
+            android:text="@string/enviar" />
+
+        <ProgressBar
+            android:id="@+id/progresso"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

@@ -5,7 +5,11 @@ em que viu o pet; quem encontra ou avista um animal tira uma foto e marca o loca
 cor, padrão da pelagem, porte e aparência dentro de um raio de distância e avisa o tutor quando
 surge um animal parecido.
 
-Este repositório é o backend em **Java 21 + Spring Boot 3**, com uma página web simples para testar.
+Este repositório tem:
+
+- o backend em **Java 21 + Spring Boot 3**, com uma página web (cadastro, mapa e avisos);
+- o app Android em Java, na pasta [`android/`](android/README.md);
+- o serviço de visão computacional (OpenCLIP), na pasta [`visao/`](visao/servico.py).
 
 ## Como rodar
 
@@ -21,8 +25,26 @@ mvn test
 ```
 
 Por padrão usa um banco H2 em arquivo (`./dados`) e guarda as fotos em `./fotos`.
-Para Postgres: `mvn spring-boot:run -Dspring-boot.run.profiles=postgres` com
-`DATABASE_URL`, `DATABASE_USER` e `DATABASE_PASSWORD`.
+
+### PostgreSQL
+
+```bash
+docker compose up -d                                         # sobe o Postgres 16
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres      # usa faro/faro em localhost:5432
+```
+
+O esquema é criado pelo Flyway (`src/main/resources/db/migration`). Outros servidores:
+`DATABASE_URL`, `DATABASE_USER` e `DATABASE_PASSWORD`. Para rodar os testes também no Postgres:
+`FARO_TESTE_POSTGRES=jdbc:postgresql://localhost:5432/faro_teste mvn test`.
+
+### Visão computacional
+
+Sem configuração, o backend usa um comparador leve de cores. Para usar o OpenCLIP:
+
+```bash
+cd visao && pip install -r requirements.txt && uvicorn servico:app --port 8001
+FARO_VISAO_URL=http://localhost:8001 mvn spring-boot:run
+```
 
 ## Como funciona o match
 
@@ -54,15 +76,26 @@ copiadas do protótipo em Python, e devem ser calibrados com pares reais.
 | GET | `/api/matches/{id}` | Um match |
 | POST | `/api/matches/{id}/resposta` | `{"resposta": "E_MEU" \| "TALVEZ" \| "NAO_E"}` |
 | GET | `/api/notificacoes?contato=` | Avisos de um contato |
+| POST | `/api/relatos/metadados-foto` (multipart) | Lê o GPS e a hora gravados na foto |
 
-Campos do cadastro: `tipo`, `foto`, `latitude`, `longitude`, `contato` (obrigatórios) e
-`especie`, `porte`, `situacao`, `nomePet`, `descricao`, `raioKm`, `vistoEm` (opcionais).
+Campos do cadastro: `tipo`, `foto`, `contato` (obrigatórios), `latitude` e `longitude`
+(obrigatórios só se a foto não tiver GPS gravado) e `especie`, `porte`, `situacao`, `nomePet`,
+`descricao`, `raioKm`, `vistoEm` (opcionais).
+
+## Quadro do projeto
+
+| Cartão | Onde está |
+| --- | --- |
+| US01 foto e banco de dados | `RelatoController`, `RelatoService`, Flyway + PostgreSQL, página web |
+| US02 comparar com o banco | `MotorMatch`, `ExtratorCaracteristicas`, `EmbedderRemoto` + `visao/` |
+| US03 localização com a foto | `MetadadosFoto` (GPS do EXIF), mapa e GPS do aparelho na página e no app |
+| US04 ver a localização no mapa | Mapa de casos e mapa de cada match (Leaflet + OpenStreetMap) |
+| US05 app Android | Pasta `android/`, com câmera, GPS e notificações |
 
 ## Próximos passos
 
-- Trocar `EmbedderCores` por um serviço de visão (OpenCLIP ou DINOv2 com recorte por YOLO + SAM),
-  implementando a interface `Embedder`.
-- Postgres com PostGIS (`ST_DWithin`) e pgvector no lugar do pré-filtro por caixa em memória.
+- Testar o serviço `visao/` com fotos reais e acrescentar o recorte do animal (YOLO + SAM).
+- PostGIS (`ST_DWithin`) e pgvector no lugar do pré-filtro por caixa.
 - Login por código (telefone ou e-mail): hoje `/api/notificacoes` não tem autenticação.
 - Envio real de push, e-mail e SMS/WhatsApp implementando `CanalNotificacao`.
-- Chat entre tutor e quem encontrou, e o aplicativo de celular.
+- Chat entre tutor e quem encontrou; push pelo Firebase no app Android.

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="14dp"
+    android:background="@drawable/fundo_cartao"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="140dp"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/fotoPerdido"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/perdi_meu_pet"
+            android:scaleType="centerCrop" />
+
+        <ImageView
+            android:id="@+id/fotoEncontrado"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:contentDescription="@string/encontrei_um_animal"
+            android:scaleType="centerCrop" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/textoScore"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/textoDetalhe"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/suave" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/botaoEMeu"
+            style="@style/Botao"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/botao_verde"
+            android:text="@string/e_o_meu" />
+
+        <Button
+            android:id="@+id/botaoTalvez"
+            style="@style/Botao"
+            android:layout_width="0dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/botao_neutro"
+            android:text="@string/talvez"
+            android:textColor="@color/texto" />
+
+        <Button
+            android:id="@+id/botaoNaoE"
+            style="@style/Botao"
+            android:layout_width="0dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/botao_neutro"
+            android:text="@string/nao_e"
+            android:textColor="@color/texto" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/botaoMapa"
+        style="@style/Botao"
+        android:background="@drawable/botao_neutro"
+        android:text="@string/ver_no_mapa"
+        android:textColor="@color/texto" />
+</LinearLayout>

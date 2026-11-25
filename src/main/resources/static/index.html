@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Faro</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<script src="/vendor/leaflet/leaflet.js"></script>
 <style>
   :root { --creme:#fbf6ec; --laranja:#e8763c; --verde:#1d6b4f; --verde-escuro:#123d2e; --texto:#1c2a22; --suave:#5d6b62; --cartao:#fffdf8; --borda:#eadfcb; }
   * { box-sizing:border-box; }
@@ -34,6 +36,12 @@
   .barra { height:8px; border-radius:4px; background:#eee; overflow:hidden; } .barra i { display:block; height:100%; background:var(--verde); }
   .acoes { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; } .acoes button { padding:8px 14px; font-size:13px; }
   .aviso { color:#a33; }
+  .dica { color:var(--verde); font-size:13px; margin:0; }
+  .mapa { height:260px; border-radius:14px; border:1px solid var(--borda); z-index:0; }
+  #mapa-casos { height:480px; }
+  .mapa-mini { height:180px; grid-column:1/-1; }
+  .pino { width:16px; height:16px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+  .legenda { display:flex; gap:16px; font-size:13px; color:var(--suave); margin:8px 0; } .legenda span { display:flex; gap:6px; align-items:center; }
   @media (max-width:560px) { .match { grid-template-columns:1fr 1fr; } .match > div:last-child { grid-column:1/-1; } .match img { width:100%; height:140px; } }
 </style>
 </head>
@@ -47,6 +55,7 @@
     <button class="perdi" onclick="abrir('PERDIDO')">Perdi meu pet</button>
     <button class="encontrei" onclick="abrir('ENCONTRADO')">Encontrei um animal</button>
     <button class="neutro" onclick="abrirAvisos()">Meus avisos</button>
+    <button class="neutro" onclick="abrirMapa()">Mapa de casos</button>
   </div>
 
   <section id="passos" class="passos">
@@ -59,12 +68,13 @@
     <h2 id="titulo-form"></h2>
     <form id="form">
       <input type="hidden" name="tipo" id="tipo">
-      <label class="largo">Foto do animal <input type="file" name="foto" accept="image/*" capture="environment" required></label>
+      <label class="largo">Foto do animal <input type="file" name="foto" id="foto" accept="image/*" capture="environment" required></label>
       <label>Espécie <select name="especie"><option value="CACHORRO">Cachorro</option><option value="GATO">Gato</option><option value="OUTRO">Outro</option><option value="DESCONHECIDO">Não sei</option></select></label>
       <label>Porte <select name="porte"><option value="">Não sei</option><option value="PEQUENO">Pequeno</option><option value="MEDIO">Médio</option><option value="GRANDE">Grande</option></select></label>
       <label class="so-perdido">Nome do pet <input name="nomePet"></label>
       <label class="so-perdido">Raio de busca (km) <input name="raioKm" type="number" min="2" max="30" value="10"></label>
       <label class="so-encontrado">Situação <select name="situacao"><option value="ESTOU_COM_ELE">Estou com ele</option><option value="VI_PASSANDO">Vi passando</option><option value="EM_ABRIGO">Está num abrigo ou clínica</option></select></label>
+      <div class="largo"><label>Onde foi visto: toque no mapa, use sua localização ou envie uma foto com GPS</label><div id="mapa-form" class="mapa"></div><p id="dica-local" class="dica"></p></div>
       <label>Latitude <input name="latitude" id="lat" required></label>
       <label>Longitude <input name="longitude" id="lon" required></label>
       <label>Seu contato (e-mail ou telefone) <input name="contato" required></label>
@@ -82,6 +92,12 @@
     <form onsubmit="carregarAvisos(event)"><label>Seu contato <input id="contato-avisos" required></label><div class="acoes"><button class="encontrei">Ver avisos</button></div></form>
   </section>
 
+  <section id="painel-mapa" class="cartao oculto">
+    <h2>Mapa de casos</h2>
+    <div class="legenda"><span><i class="pino" style="background:var(--laranja)"></i> Pet perdido (local aproximado)</span><span><i class="pino" style="background:var(--verde)"></i> Animal encontrado</span></div>
+    <div id="mapa-casos" class="mapa"></div>
+  </section>
+
   <section id="resultado"></section>
 </main>
 
@@ -90,21 +106,82 @@ const $ = s => document.querySelector(s);
 const pct = v => Math.round(v * 100) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+const CENTRO_PADRAO = [-23.5505, -46.6333];   // SUPOSIÇÃO: São Paulo até o usuário marcar o ponto
+const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATRIB = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const cor = tipo => tipo === 'PERDIDO' ? '#e8763c' : '#1d6b4f';
+const pino = c => L.divIcon({className:'', html:`<i class="pino" style="display:block;background:${c}"></i>`, iconSize:[22,22], iconAnchor:[11,11]});
+function novoMapa(el, centro, zoom) {
+  const m = L.map(el, {scrollWheelZoom:false}).setView(centro, zoom);
+  L.tileLayer(TILES, {maxZoom:19, attribution:ATRIB}).addTo(m);
+  return m;
+}
+let mapaForm, marcadorForm, circuloForm, mapaCasos;
+function mostrarPaineis(qual) {
+  for (const id of ['painel-form', 'painel-avisos', 'painel-mapa']) $('#' + id).classList.toggle('oculto', id !== qual);
+  $('#resultado').innerHTML = '';
+}
 function abrir(tipo) {
   $('#tipo').value = tipo;
   $('#titulo-form').textContent = tipo === 'PERDIDO' ? 'Perdi meu pet' : 'Encontrei um animal';
   document.querySelectorAll('.so-perdido').forEach(e => e.classList.toggle('oculto', tipo !== 'PERDIDO'));
   document.querySelectorAll('.so-encontrado').forEach(e => e.classList.toggle('oculto', tipo !== 'ENCONTRADO'));
   $('#enviar').className = tipo === 'PERDIDO' ? 'perdi' : 'encontrei';
-  $('#painel-form').classList.remove('oculto'); $('#painel-avisos').classList.add('oculto');
-  $('#resultado').innerHTML = ''; $('#painel-form').scrollIntoView({behavior:'smooth'});
+  mostrarPaineis('painel-form');
+  if (!mapaForm) {
+    mapaForm = novoMapa('mapa-form', CENTRO_PADRAO, 12);
+    mapaForm.on('click', e => marcarPonto(e.latlng.lat, e.latlng.lng, 'Ponto marcado no mapa.'));
+  }
+  setTimeout(() => { mapaForm.invalidateSize(); desenharPonto(); }, 50);
+  $('#painel-form').scrollIntoView({behavior:'smooth'});
 }
-function abrirAvisos() {
-  $('#painel-avisos').classList.remove('oculto'); $('#painel-form').classList.add('oculto'); $('#resultado').innerHTML = '';
+function marcarPonto(lat, lon, dica) {
+  $('#lat').value = lat.toFixed(5); $('#lon').value = lon.toFixed(5);
+  $('#dica-local').textContent = dica || '';
+  desenharPonto(true);
+}
+function desenharPonto(centralizar) {
+  const lat = parseFloat($('#lat').value), lon = parseFloat($('#lon').value);
+  if (!mapaForm || isNaN(lat) || isNaN(lon)) return;
+  const c = cor($('#tipo').value);
+  if (!marcadorForm) marcadorForm = L.marker([lat, lon], {icon:pino(c)}).addTo(mapaForm); else marcadorForm.setLatLng([lat, lon]).setIcon(pino(c));
+  const raio = $('#tipo').value === 'PERDIDO' ? (parseFloat(document.querySelector('[name=raioKm]').value) || 10) * 1000 : 0;
+  if (circuloForm) { circuloForm.remove(); circuloForm = null; }
+  if (raio) circuloForm = L.circle([lat, lon], {radius:raio, color:c, weight:1, fillOpacity:.06}).addTo(mapaForm);
+  if (centralizar) circuloForm ? mapaForm.fitBounds(circuloForm.getBounds()) : mapaForm.setView([lat, lon], 15);
+}
+$('#lat').addEventListener('change', () => desenharPonto(true));
+$('#lon').addEventListener('change', () => desenharPonto(true));
+document.querySelector('[name=raioKm]').addEventListener('change', () => desenharPonto(true));
+// US03: se a foto tiver GPS gravado, o local é preenchido sozinho
+$('#foto').addEventListener('change', async () => {
+  const f = $('#foto').files[0]; if (!f) return;
+  const fd = new FormData(); fd.append('foto', f);
+  try {
+    const d = await (await fetch('/api/relatos/metadados-foto', {method:'POST', body:fd})).json();
+    if (d.latitude != null && d.longitude != null) marcarPonto(d.latitude, d.longitude, 'Local lido do GPS da foto. Ajuste no mapa se precisar.');
+    else if (!$('#lat').value) $('#dica-local').textContent = 'A foto não tem GPS gravado. Marque o ponto no mapa.';
+  } catch (e) { /* segue sem metadados */ }
+});
+function abrirAvisos() { mostrarPaineis('painel-avisos'); }
+// US04: mapa com os pets perdidos e os animais encontrados ativos
+async function abrirMapa() {
+  mostrarPaineis('painel-mapa');
+  if (!mapaCasos) mapaCasos = novoMapa('mapa-casos', CENTRO_PADRAO, 11);
+  setTimeout(() => mapaCasos.invalidateSize(), 50);
+  mapaCasos.eachLayer(l => { if (l instanceof L.Marker) l.remove(); });
+  const relatos = await (await fetch('/api/relatos')).json();
+  const pontos = relatos.map(r => {
+    const titulo = r.tipo === 'PERDIDO' ? `Perdido: ${esc(r.nomePet || 'pet')}` : 'Encontrado';
+    L.marker([r.latitude, r.longitude], {icon:pino(cor(r.tipo))}).addTo(mapaCasos)
+      .bindPopup(`<b>${titulo}</b><br><img src="${r.fotoUrl}" style="width:140px;height:100px;object-fit:cover;border-radius:8px"><br>${esc(r.cores.join(', '))} · ${new Date(r.vistoEm).toLocaleDateString('pt-BR')}`);
+    return [r.latitude, r.longitude];
+  });
+  if (pontos.length) mapaCasos.fitBounds(pontos, {padding:[30, 30], maxZoom:15});
 }
 function usarLocal() {
-  navigator.geolocation?.getCurrentPosition(p => { $('#lat').value = p.coords.latitude.toFixed(5); $('#lon').value = p.coords.longitude.toFixed(5); },
-    () => $('#erro').textContent = 'Não foi possível obter sua localização. Digite as coordenadas.');
+  navigator.geolocation?.getCurrentPosition(p => marcarPonto(p.coords.latitude, p.coords.longitude, 'Usando a localização do seu aparelho.'),
+    () => $('#erro').textContent = 'Não foi possível obter sua localização. Marque o ponto no mapa.');
 }
 $('#form').addEventListener('submit', async ev => {
   ev.preventDefault(); $('#erro').textContent = '';
@@ -120,6 +197,7 @@ function mostrarResultado({relato, matches}) {
   const cab = `<div class="cartao"><h3>Registro ${relato.id} salvo</h3><p>Cores: ${esc(relato.cores.join(', ') || 'não identificadas')} · padrão ${esc(relato.padrao)}</p>
     <p>${matches.length ? matches.length + ' animal(is) parecido(s) por perto:' : 'Nenhum animal parecido por enquanto. Avisaremos quando surgir.'}</p></div>`;
   $('#resultado').innerHTML = cab + matches.map(cartaoMatch).join('');
+  desenharMapasMatch(matches);
 }
 function cartaoMatch(m) {
   return `<div class="cartao match" id="m${m.id}">
@@ -128,25 +206,40 @@ function cartaoMatch(m) {
     <p>Visual ${pct(m.notas.visual)} · Cor ${pct(m.notas.cor)} · Atributos ${pct(m.notas.atributos)}</p>
     <p>${esc(m.perdido.nomePet || 'Pet')} · ${esc(m.encontrado.cores.join(', '))} · status ${m.status}</p>
     <div class="acoes"><button class="encontrei" onclick="responder(${m.id},'E_MEU')">É o meu pet</button>
-    <button class="neutro" onclick="responder(${m.id},'TALVEZ')">Talvez</button><button class="neutro" onclick="responder(${m.id},'NAO_E')">Não é</button></div></div></div>`;
+    <button class="neutro" onclick="responder(${m.id},'TALVEZ')">Talvez</button><button class="neutro" onclick="responder(${m.id},'NAO_E')">Não é</button></div></div>
+    <div class="mapa mapa-mini" id="mapa-m${m.id}"></div></div>`;
+}
+// US04: mostra onde o pet sumiu e onde o animal foi encontrado
+function desenharMapasMatch(lista) {
+  for (const m of lista) {
+    const el = document.getElementById('mapa-m' + m.id); if (!el || el._leaflet_id) continue;
+    const a = [m.perdido.latitude, m.perdido.longitude], b = [m.encontrado.latitude, m.encontrado.longitude];
+    const mapa = novoMapa(el, a, 13);
+    L.marker(a, {icon:pino(cor('PERDIDO'))}).addTo(mapa).bindTooltip('Onde o pet sumiu (aproximado)');
+    L.marker(b, {icon:pino(cor('ENCONTRADO'))}).addTo(mapa).bindTooltip('Onde o animal foi visto');
+    L.polyline([a, b], {color:'#5d6b62', weight:2, dashArray:'4 6'}).addTo(mapa);
+    mapa.fitBounds([a, b], {padding:[30, 30], maxZoom:16});
+  }
 }
 async function responder(id, resposta) {
   const r = await fetch(`/api/matches/${id}/resposta`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({resposta})});
-  if (r.ok) $('#m' + id).outerHTML = cartaoMatch(await r.json());
+  if (r.ok) { const m = await r.json(); $('#m' + id).outerHTML = cartaoMatch(m); desenharMapasMatch([m]); }
 }
 async function carregarAvisos(ev) {
   ev.preventDefault();
   const lista = await (await fetch('/api/notificacoes?contato=' + encodeURIComponent($('#contato-avisos').value))).json();
+  const doMatch = [];
   const cartoes = await Promise.all(lista.map(async n => {
     const quando = new Date(n.enviadaEm).toLocaleString('pt-BR');
     let corpo = '';
     if (n.matchId) {
       const r = await fetch('/api/matches/' + n.matchId);
-      if (r.ok) corpo = cartaoMatch(await r.json());
+      if (r.ok) { const m = await r.json(); doMatch.push(m); corpo = cartaoMatch(m); }
     }
     return `<div class="cartao"><p>${esc(n.mensagem)}</p><p style="font-size:12px">${quando}</p></div>` + corpo;
   }));
   $('#resultado').innerHTML = cartoes.join('') || '<div class="cartao"><p>Nenhum aviso para este contato.</p></div>';
+  desenharMapasMatch(doMatch);
 }
 </script>
 </body>

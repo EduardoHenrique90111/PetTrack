@@ -1,0 +1,35 @@
+# PetTrack para Android (US05)
+
+App Android nativo em Java que conversa com o backend desta pasta-mãe.
+
+## Abrir e rodar
+
+1. No Android Studio: **File > Open** e escolha a pasta `android/`. Ele baixa o Gradle 8.7 e o
+   Android Gradle Plugin 8.5.2 sozinho.
+2. Suba o backend no computador (`mvn spring-boot:run` na raiz do repositório).
+3. Rode o app num emulador. O endereço padrão do servidor é `http://10.0.2.2:8080`, que é o
+   computador visto de dentro do emulador. Num celular de verdade, troque na tela inicial pelo IP
+   do computador na rede (ex.: `http://192.168.0.10:8080`).
+
+## Telas
+
+| Tela | Arquivo | O que faz |
+| --- | --- | --- |
+| Início | `MainActivity`, `activity_main.xml` | Botões "Perdi meu pet", "Encontrei um animal", "Meus avisos"; contato e servidor |
+| Cadastro | `RelatoActivity`, `activity_relato.xml` | Foto pela câmera ou galeria, espécie, porte, situação, nome, raio, local pelo GPS ou pelo EXIF da foto |
+| Animais parecidos | `MatchesActivity`, `item_match.xml` | Fotos lado a lado, semelhança, distância, "é o meu / talvez / não é", ver no mapa |
+| Meus avisos | `AvisosActivity` | Lista de avisos; tocar abre o match |
+
+## Notificações (Task 4)
+
+`VerificadorAvisosJob` roda a cada 15 minutos (mínimo do Android), busca avisos novos em
+`/api/notificacoes` e mostra notificações do sistema. Para o aviso chegar na hora, o próximo passo
+é trocar por push com Firebase Cloud Messaging.
+
+## O que ainda não foi verificado
+
+O código Java foi compilado contra a API 34 do Android e os XML foram conferidos, mas o projeto
+ainda não foi montado nem executado num emulador: o ambiente onde foi escrito não tinha o Android
+SDK. A primeira abertura no Android Studio é o teste que falta.
+
+Mínimo: Android 8.0 (API 26). Única dependência: `androidx.core` (para o `FileProvider` da câmera).

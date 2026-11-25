@@ -1,7 +1,5 @@
 package br.com.faro.imagem;
 
-import org.springframework.stereotype.Component;
-
 import java.awt.image.BufferedImage;
 
 /**
@@ -9,7 +7,6 @@ import java.awt.image.BufferedImage;
  * ponderado pelo primeiro plano, mais o histograma global. Serve para desenvolvimento e testes;
  * não distingue dois animais da mesma cor tão bem quanto um modelo como o CLIP.
  */
-@Component
 public class EmbedderCores implements Embedder {
 
     private static final int LADO = 96;
