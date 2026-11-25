@@ -52,7 +52,7 @@ public class RelatoService {
         r.setEspecie(novo.especie() == null ? Especie.DESCONHECIDO : novo.especie());
         r.setPorte(novo.porte());
         r.setSituacao(novo.tipo() == TipoRelato.ENCONTRADO ? novo.situacao() : null);
-        r.setNomePet(novo.nomePet());
+        r.setNomePet(novo.tipo() == TipoRelato.PERDIDO ? novo.nomePet() : null);   // nome só faz sentido para o tutor
         r.setDescricao(novo.descricao());
         r.setContato(novo.contato());
         r.setLatitude(novo.latitude());

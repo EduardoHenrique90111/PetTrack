@@ -42,7 +42,7 @@
   .mapa-mini { height:180px; grid-column:1/-1; }
   .pino { width:16px; height:16px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
   .legenda { display:flex; gap:16px; font-size:13px; color:var(--suave); margin:8px 0; } .legenda span { display:flex; gap:6px; align-items:center; }
-  @media (max-width:560px) { .match { grid-template-columns:1fr 1fr; } .match > div:last-child { grid-column:1/-1; } .match img { width:100%; height:140px; } }
+  @media (max-width:560px) { .match { grid-template-columns:1fr 1fr; } .match .info { grid-column:1/-1; } .match img { width:100%; height:140px; } }
 </style>
 </head>
 <body>
@@ -187,7 +187,7 @@ $('#form').addEventListener('submit', async ev => {
   ev.preventDefault(); $('#erro').textContent = '';
   const fd = new FormData(ev.target);
   for (const [k, v] of [...fd.entries()]) if (v === '' ) fd.delete(k);
-  if ($('#tipo').value === 'PERDIDO') fd.delete('situacao'); else fd.delete('raioKm');
+  if ($('#tipo').value === 'PERDIDO') fd.delete('situacao'); else { fd.delete('raioKm'); fd.delete('nomePet'); }
   const r = await fetch('/api/relatos', {method:'POST', body:fd});
   const dados = await r.json();
   if (!r.ok) { $('#erro').textContent = dados.detail || 'Erro ao enviar.'; return; }
@@ -202,7 +202,7 @@ function mostrarResultado({relato, matches}) {
 function cartaoMatch(m) {
   return `<div class="cartao match" id="m${m.id}">
     <img src="${m.perdido.fotoUrl}" alt="Pet perdido"><img src="${m.encontrado.fotoUrl}" alt="Animal encontrado">
-    <div><b>Semelhança ${pct(m.score)}</b> · ${m.distanciaKm.toFixed(1)} km<div class="barra"><i style="width:${pct(m.score)}"></i></div>
+    <div class="info"><b>Semelhança ${pct(m.score)}</b> · ${m.distanciaKm.toLocaleString('pt-BR', {maximumFractionDigits:1})} km<div class="barra"><i style="width:${pct(m.score)}"></i></div>
     <p>Visual ${pct(m.notas.visual)} · Cor ${pct(m.notas.cor)} · Atributos ${pct(m.notas.atributos)}</p>
     <p>${esc(m.perdido.nomePet || 'Pet')} · ${esc(m.encontrado.cores.join(', '))} · status ${m.status}</p>
     <div class="acoes"><button class="encontrei" onclick="responder(${m.id},'E_MEU')">É o meu pet</button>

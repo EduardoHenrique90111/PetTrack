@@ -34,6 +34,7 @@ class FluxoRelatoTest {
                 .param("tipo", tipo).param("latitude", "" + lat).param("longitude", "" + lon)
                 .param("contato", contato).param("especie", "CACHORRO").param("porte", "MEDIO");
         if (extra != null) req.param("situacao", extra);
+        req.param("nomePet", "Mel");   // o formulário pode mandar o nome mesmo para encontrado
         String body = mvc.perform(req).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body);
     }
@@ -53,6 +54,7 @@ class FluxoRelatoTest {
         // O mesmo cachorro caramelo, outra foto, a ~1,5 km
         byte[] vista = png(animal(CALCADA, CARAMELO, null, 480, 640));
         JsonNode achado = cadastrar("ENCONTRADO", vista, -23.5620, -46.6400, "localizador@exemplo.com", "ESTOU_COM_ELE");
+        assertThat(achado.at("/relato/nomePet").isNull()).isTrue();
         JsonNode matches = achado.get("matches");
         assertThat(matches).hasSize(1);
         assertThat(matches.get(0).at("/perdido/id").asLong()).isEqualTo(idPerdido);
