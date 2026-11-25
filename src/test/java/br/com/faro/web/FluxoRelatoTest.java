@@ -1,0 +1,102 @@
+package br.com.faro.web;
+
+import br.com.faro.FotosSinteticas;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static br.com.faro.FotosSinteticas.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:faro-teste;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+        "faro.fotos.pasta=target/fotos-teste"
+})
+@AutoConfigureMockMvc
+@DirtiesContext
+class FluxoRelatoTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+
+    private JsonNode cadastrar(String tipo, byte[] foto, double lat, double lon, String contato, String extra) throws Exception {
+        var req = multipart("/api/relatos")
+                .file(new MockMultipartFile("foto", "foto.png", "image/png", foto))
+                .param("tipo", tipo).param("latitude", "" + lat).param("longitude", "" + lon)
+                .param("contato", contato).param("especie", "CACHORRO").param("porte", "MEDIO");
+        if (extra != null) req.param("situacao", extra);
+        String body = mvc.perform(req).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body);
+    }
+
+    @Test
+    void perdidoEEncontradoParecidoGeramMatchAvisoEResposta() throws Exception {
+        byte[] mel = png(animal(GRAMA, CARAMELO, null, 640, 480));
+        JsonNode perdido = cadastrar("PERDIDO", mel, -23.5503, -46.6339, "tutora@exemplo.com", null);
+        long idPerdido = perdido.at("/relato/id").asLong();
+        assertThat(perdido.at("/relato/cores").toString()).contains("caramelo");
+        assertThat(perdido.at("/relato/localAproximado").asBoolean()).isTrue();
+        assertThat(perdido.toString()).doesNotContain("tutora@exemplo.com");
+
+        // Outro cachorro, preto e branco, no mesmo bairro: não deve virar match forte
+        cadastrar("ENCONTRADO", png(animal(GRAMA, PRETO, BRANCO, 640, 480)), -23.552, -46.635, "a@exemplo.com", "VI_PASSANDO");
+
+        // O mesmo cachorro caramelo, outra foto, a ~1,5 km
+        byte[] vista = png(animal(CALCADA, CARAMELO, null, 480, 640));
+        JsonNode achado = cadastrar("ENCONTRADO", vista, -23.5620, -46.6400, "localizador@exemplo.com", "ESTOU_COM_ELE");
+        JsonNode matches = achado.get("matches");
+        assertThat(matches).hasSize(1);
+        assertThat(matches.get(0).at("/perdido/id").asLong()).isEqualTo(idPerdido);
+        assertThat(matches.get(0).get("status").asText()).isEqualTo("NOTIFICADO");
+        long idMatch = matches.get(0).get("id").asLong();
+
+        mvc.perform(get("/api/notificacoes").param("contato", "tutora@exemplo.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].matchId").value(idMatch))
+                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("Alguém está com um animal")));
+
+        mvc.perform(get("/api/relatos/" + idPerdido + "/matches"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(idMatch));
+
+        mvc.perform(post("/api/matches/" + idMatch + "/resposta").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resposta\":\"E_MEU\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMADO"));
+
+        mvc.perform(get("/api/notificacoes").param("contato", "localizador@exemplo.com"))
+                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("é o pet dele")));
+
+        mvc.perform(post("/api/relatos/" + idPerdido + "/encerrar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reencontrado\":true}"))
+                .andExpect(jsonPath("$.status").value("REENCONTRADO"));
+
+        mvc.perform(get("/api/relatos/" + idPerdido + "/foto"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+    }
+
+    @Test
+    void validaEntrada() throws Exception {
+        mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "x.txt", "text/plain", "não é imagem".getBytes()))
+                        .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6")
+                        .param("contato", "x@y.com"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "f.png", "image/png", FotosSinteticas.png(animal(GRAMA, CARAMELO, null, 64, 64))))
+                        .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6")
+                        .param("contato", "x@y.com").param("raioKm", "50"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/relatos/99999")).andExpect(status().isNotFound());
+    }
+}
