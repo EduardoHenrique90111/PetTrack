@@ -15,9 +15,7 @@ import java.time.Instant;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Lista os avisos do contato salvo; tocar num aviso abre a comparação do match. */
 public class AvisosActivity extends Activity {
-
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
 
     @Override

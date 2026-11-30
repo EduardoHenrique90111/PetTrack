@@ -4,12 +4,10 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** Par (pet perdido, animal encontrado) que o motor considerou parecido. Único por par. */
 @Entity
 @Table(name = "match_relato", uniqueConstraints =
         @UniqueConstraint(name = "uk_match_par", columnNames = {"perdido_id", "encontrado_id"}))
 public class Match {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

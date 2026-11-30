@@ -1,8 +1,6 @@
 package br.com.faro.imagem;
 
-/** Conversão sRGB (0-255) para CIELAB (D65). A distância euclidiana em Lab aproxima o ΔE76. */
 public final class CorLab {
-
     private CorLab() {}
 
     public static double[] deRgb(int r, int g, int b) {

@@ -6,11 +6,6 @@ import br.com.faro.match.ConfigMatch;
 import br.com.faro.match.LocalPublico;
 import br.com.faro.match.NivelSemelhanca;
 
-/**
- * Um match como as telas o recebem. As telas mostram {@code nivel} e {@code nivelTexto}; {@code score}
- * e {@code notas} são notas internas ainda não calibradas e não devem aparecer como porcentagem.
- * {@code distanciaKm} é medida entre os pontos públicos, em passos de 0,1 km.
- */
 public record MatchDto(
         Long id,
         StatusMatch status,
@@ -21,7 +16,6 @@ public record MatchDto(
         Notas notas,
         RelatoPublico perdido,
         RelatoPublico encontrado) {
-
     public record Notas(double visual, double cor, double atributos, double proximidade, double tempo) {}
 
     public static MatchDto de(Match m, ConfigMatch cfg) {

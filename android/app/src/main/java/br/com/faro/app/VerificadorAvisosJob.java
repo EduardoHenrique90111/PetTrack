@@ -13,13 +13,7 @@ import org.json.JSONObject;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * US05, Task 4: a cada 15 minutos (o mínimo do Android) busca avisos novos no servidor e mostra
- * como notificação. SUPOSIÇÃO: polling no MVP; em produção, troque por push (Firebase Cloud
- * Messaging) para o aviso chegar na hora.
- */
 public class VerificadorAvisosJob extends JobService {
-
     private static final int ID_JOB = 4242;
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
 
@@ -39,7 +33,7 @@ public class VerificadorAvisosJob extends JobService {
             try {
                 verificar(this);
             } catch (Exception e) {
-                repetir = true;   // sem rede ou servidor fora do ar: tenta de novo mais tarde
+                repetir = true;
             }
             jobFinished(params, repetir);
         });
@@ -51,7 +45,7 @@ public class VerificadorAvisosJob extends JobService {
         if (contato.isEmpty()) return;
         JSONArray avisos = new JSONArray(new ApiCliente(c).get("/api/notificacoes?contato=" + ApiCliente.codificar(contato)));
         long ultimo = Preferencias.ultimoAvisoVisto(c), maior = ultimo;
-        for (int i = 0; i < avisos.length(); i++) {   // vem do mais novo para o mais antigo
+        for (int i = 0; i < avisos.length(); i++) {
             JSONObject a = avisos.getJSONObject(i);
             long id = a.getLong("id");
             if (id <= ultimo) break;

@@ -4,12 +4,10 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 
-/** Foto recortada no quadrado central, redimensionada, com Lab por pixel e peso de "ser o animal". */
 public final class ImagemPreparada {
-
     public final int lado;
-    public final double[][] lab;   // [pixel][L,a,b], pixel = y * lado + x
-    public final double[] peso;    // peso por pixel de pertencer ao animal
+    public final double[][] lab;
+    public final double[] peso;
 
     private ImagemPreparada(int lado, double[][] lab, double[] peso) {
         this.lado = lado;
@@ -39,10 +37,6 @@ public final class ImagemPreparada {
         return out;
     }
 
-    /**
-     * SUPOSIÇÃO: sem segmentador, as bordas da foto são fundo. Pixels com cor parecida com a borda
-     * perdem peso e o centro ganha peso. Em produção, use a máscara de um segmentador (YOLO + SAM).
-     */
     static double[] pesosPrimeiroPlano(double[][] lab, int n) {
         int b = Math.max(2, n / 16);
         int qtdBorda = 0;
@@ -66,7 +60,7 @@ public final class ImagemPreparada {
                 double[] p = lab[y * n + x];
                 double d = Double.MAX_VALUE;
                 for (double[] c : fundo) d = Math.min(d, CorLab.distancia(p, c));
-                double naoFundo = 1.0 / (1.0 + Math.exp(-(d - 18) / 4));   // ΔE > ~18 do fundo
+                double naoFundo = 1.0 / (1.0 + Math.exp(-(d - 18) / 4));
                 double cx = (double) x / (n - 1) - 0.5, cy = (double) y / (n - 1) - 0.5;
                 double centro = Math.exp(-(cx * cx + cy * cy) / (2 * sigma * sigma));
                 peso[y * n + x] = naoFundo * centro + 1e-6;

@@ -37,9 +37,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Cadastro de pet perdido ou de animal encontrado: foto (câmera ou galeria), dados e local. */
 public class RelatoActivity extends Activity {
-
     public static final String EXTRA_TIPO = "tipo";
 
     private static final int PEDIDO_CAMERA = 10;
@@ -108,8 +106,6 @@ public class RelatoActivity extends Activity {
         return a;
     }
 
-    // ---------- Foto ----------
-
     private void abrirCamera() {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSAO_CAMERA);
@@ -140,7 +136,6 @@ public class RelatoActivity extends Activity {
                     foto = reduzida;
                     previa.setImageBitmap(BitmapFactory.decodeByteArray(reduzida, 0, reduzida.length));
                     if (gps != null) definirLocal(gps[0], gps[1], "Local lido do GPS da foto");
-                    // Foto tirada agora pela câmera: o local é onde a pessoa está
                     else if (pedido == PEDIDO_CAMERA && latitude == null) pedirLocalizacao();
                 });
             } catch (IOException e) {
@@ -159,7 +154,6 @@ public class RelatoActivity extends Activity {
         }
     }
 
-    /** US03: fotos da galeria podem ter o ponto GPS gravado no EXIF. */
     private double[] lerGps(Uri uri) {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             float[] ll = new float[2];
@@ -169,7 +163,6 @@ public class RelatoActivity extends Activity {
         }
     }
 
-    /** Reduz para no máximo 1600 px e JPEG 85% para o envio ser rápido no 4G. */
     private static byte[] reduzir(byte[] original) {
         BitmapFactory.Options op = new BitmapFactory.Options();
         op.inJustDecodeBounds = true;
@@ -183,8 +176,6 @@ public class RelatoActivity extends Activity {
         bmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
         return out.toByteArray();
     }
-
-    // ---------- Localização ----------
 
     private void pedirLocalizacao() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -230,8 +221,6 @@ public class RelatoActivity extends Activity {
             pedirLocalizacao();
         }
     }
-
-    // ---------- Envio ----------
 
     private void enviarRelato() {
         if (foto == null) {

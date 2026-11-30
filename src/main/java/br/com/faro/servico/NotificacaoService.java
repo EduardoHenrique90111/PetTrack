@@ -11,13 +11,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Regras de aviso da especificação: no máximo 5 avisos por caso a cada 24 h; um avistamento
- * "estou com ele" sempre avisa (o animal está seguro e alguém espera).
- */
 @Service
 public class NotificacaoService {
-
     static final int MAX_AVISOS_POR_CASO_24H = 5;
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
@@ -32,7 +27,6 @@ public class NotificacaoService {
         this.cfg = cfg;
     }
 
-    /** Avisa o tutor do pet perdido sobre um match. Devolve true se o aviso saiu. */
     public boolean avisarTutor(Match m) {
         Relato perdido = m.getPerdido();
         Relato encontrado = m.getEncontrado();
@@ -48,13 +42,11 @@ public class NotificacaoService {
             case EM_ABRIGO -> String.format("Um animal %s com %s está num abrigo a cerca de %s km.", parecido, nome, km);
             case VI_PASSANDO -> String.format("Um animal %s com %s foi visto a cerca de %s km.", parecido, nome, km);
         };
-        // Sem porcentagem: a nota não foi calibrada e semelhança não confirma identidade.
         String msg = onde + " Só você pode confirmar se é ele: abra o match " + m.getId() + " e compare as fotos.";
         enviar(new Notificacao(perdido.getContato(), perdido.getId(), m.getId(), msg, canal.nome()));
         return true;
     }
 
-    /** Avisa quem encontrou quando o tutor responde "é o meu" ou "talvez". */
     public void avisarLocalizador(Match m) {
         String msg = m.getStatus() == StatusMatch.CONFIRMADO
                 ? "O tutor disse que o animal que você registrou é o pet dele. Obrigado! Combine o reencontro pelo app."

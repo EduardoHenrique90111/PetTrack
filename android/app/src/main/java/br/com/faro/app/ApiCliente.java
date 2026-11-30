@@ -17,9 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
-/** Chamadas HTTP ao backend do PetTrack. Rode sempre fora da thread principal. */
 public class ApiCliente {
-
     private final String base;
 
     public ApiCliente(Context c) {
@@ -42,7 +40,6 @@ public class ApiCliente {
         return ler(con);
     }
 
-    /** Envia um formulário multipart com a foto e os campos de texto. */
     public String postMultipart(String caminho, Map<String, String> campos, byte[] foto, String tipoFoto) throws IOException {
         String limite = "----pettrack" + UUID.randomUUID();
         HttpURLConnection con = abrir(caminho);
@@ -102,7 +99,6 @@ public class ApiCliente {
                 try {
                     detalhe = new JSONObject(corpo).optString("detail", corpo);
                 } catch (Exception ignorado) {
-                    // corpo não é JSON
                 }
                 throw new IOException(detalhe.isEmpty() ? "Erro " + status : detalhe);
             }

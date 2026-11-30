@@ -1,10 +1,5 @@
 package br.com.faro.match;
 
-/**
- * Como a semelhança é mostrada às pessoas. A nota numérica ainda não foi calibrada com pares
- * reais, então nenhuma tela ou aviso mostra porcentagem: só estes níveis. Um nível alto não
- * confirma que é o mesmo animal; só o tutor confirma.
- */
 public enum NivelSemelhanca {
     MUITO_PARECIDO("muito parecido"),
     PARECIDO("parecido"),

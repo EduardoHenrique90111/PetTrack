@@ -7,10 +7,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Visão pública de um relato: sem contato e, para pets perdidos e para quem está com o animal,
- * com o local trocado pelo centro de uma célula de cerca de 500 m, para não expor a casa de ninguém.
- */
 public record RelatoPublico(
         Long id,
         TipoRelato tipo,
@@ -28,7 +24,6 @@ public record RelatoPublico(
         List<String> cores,
         String padrao,
         String fotoUrl) {
-
     public static RelatoPublico de(Relato r) {
         boolean aproximar = LocalPublico.privado(r);
         double[] p = LocalPublico.ponto(r);

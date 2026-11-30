@@ -15,10 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-/** Cadastro de relatos e matching nos dois sentidos (perdido -> encontrados, encontrado -> perdidos). */
 @Service
 public class RelatoService {
-
     private final RelatoRepository relatos;
     private final MatchRepository matches;
     private final ArmazenamentoFotos fotos;
@@ -53,7 +51,7 @@ public class RelatoService {
         r.setEspecie(novo.especie() == null ? Especie.DESCONHECIDO : novo.especie());
         r.setPorte(novo.porte());
         r.setSituacao(novo.tipo() == TipoRelato.ENCONTRADO ? novo.situacao() : null);
-        r.setNomePet(novo.tipo() == TipoRelato.PERDIDO ? novo.nomePet() : null);   // nome só faz sentido para o tutor
+        r.setNomePet(novo.tipo() == TipoRelato.PERDIDO ? novo.nomePet() : null);
         r.setDescricao(novo.descricao());
         r.setContato(novo.contato());
         r.setLatitude(novo.latitude());
@@ -72,10 +70,8 @@ public class RelatoService {
         return new Cadastro(r, procurarMatches(r));
     }
 
-    /** Roda o motor para um relato, grava os pares novos e dispara os avisos. */
     @Transactional
     public List<Match> procurarMatches(Relato r) {
-        // Para um encontrado, o raio de cada perdido pode chegar a 30 km: busca na caixa maior.
         double raioBusca = r.getTipo() == TipoRelato.PERDIDO ? r.getRaioKm() : 30.0;
         Geo.Caixa cx = Geo.caixa(r.getLatitude(), r.getLongitude(), raioBusca);
         List<PerfilRelato> candidatos = relatos.buscarAtivosNaCaixa(r.getTipo().oposto(),
@@ -138,7 +134,6 @@ public class RelatoService {
         });
         m.setRespondidoEm(Instant.now());
         if (resposta == Resposta.E_MEU) {
-            // Reencontro: os dois casos saem do mapa e param de gerar matches.
             m.getPerdido().setStatus(StatusRelato.REENCONTRADO);
             m.getEncontrado().setStatus(StatusRelato.REENCONTRADO);
         }

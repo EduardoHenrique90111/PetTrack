@@ -6,7 +6,6 @@ fotos/
 *.iml
 .vscode/
 
-# Android
 android/.gradle/
 android/build/
 android/app/build/

@@ -14,14 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-/**
- * US02: usa uma biblioteca de visão computacional (OpenCLIP, no serviço Python da pasta
- * {@code visao/}) para gerar o vetor de aparência. O serviço recebe a foto em JPEG em
- * {@code POST /embedding} e devolve {@code {"vetor": [...], "piso": 0.5}}.
- * Se o serviço cair, usa o embedder local de cores para o cadastro não falhar.
- */
 public class EmbedderRemoto implements Embedder {
-
     private static final Logger log = LoggerFactory.getLogger(EmbedderRemoto.class);
 
     private final URI endpoint;
@@ -42,16 +35,11 @@ public class EmbedderRemoto implements Embedder {
         return gerarComModelo(imagem).valores();
     }
 
-    /** Modelo informado pelo serviço; "remoto" se ele não disser. */
     @Override
     public String modelo() {
         return "remoto";
     }
 
-    /**
-     * Pede o vetor ao serviço. Se ele cair, usa o embedder local e devolve o nome do modelo local,
-     * para o vetor não ser comparado com vetores do serviço.
-     */
     @Override
     public VetorAparencia gerarComModelo(BufferedImage imagem) {
         try {

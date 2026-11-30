@@ -2,9 +2,7 @@ package br.com.faro.imagem;
 
 import java.util.Random;
 
-/** K-means ponderado e determinístico (semente fixa) sobre pontos Lab. */
 public final class KMeans {
-
     public record Resultado(double[][] centros, int[] rotulos) {}
 
     private KMeans() {}
@@ -15,7 +13,7 @@ public final class KMeans {
         Random rnd = new Random(semente);
         double[][] centros = new double[k][];
         double[] w = pesos.clone();
-        for (int j = 0; j < k; j++) {          // sorteio ponderado sem reposição
+        for (int j = 0; j < k; j++) {
             double total = 0;
             for (double v : w) total += v;
             double alvo = rnd.nextDouble() * total, acc = 0;

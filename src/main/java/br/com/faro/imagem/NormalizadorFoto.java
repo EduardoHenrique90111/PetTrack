@@ -19,15 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
 
-/**
- * Prepara a foto enviada para ser guardada e publicada sem expor ninguém:
- * confere o tamanho em pixels antes de decodificar, aplica a orientação gravada pelo celular e
- * regrava como JPEG sem nenhum metadado (GPS, aparelho, data). O GPS original é lido antes,
- * por {@link MetadadosFoto}, só para preencher o local do cadastro.
- */
 public class NormalizadorFoto {
-
-    /** Limite padrão: 40 megapixels (uma câmera de celular comum tira de 12 a 50). */
     public static final long MAX_PIXELS_PADRAO = 40_000_000L;
     private static final float QUALIDADE_JPEG = 0.9f;
 
@@ -45,7 +37,6 @@ public class NormalizadorFoto {
         return new FotoNormalizada(img, jpegSemMetadados(img));
     }
 
-    /** Lê largura e altura do cabeçalho e só decodifica se couber no limite. */
     BufferedImage decodificarComLimite(byte[] bytes) throws IOException {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> leitores = in == null ? null : ImageIO.getImageReaders(in);
@@ -70,7 +61,6 @@ public class NormalizadorFoto {
         }
     }
 
-    /** Valor da tag Orientation do EXIF (1 a 8); 1 quando não há. */
     static int orientacaoExif(byte[] bytes) {
         try {
             Metadata md = ImageMetadataReader.readMetadata(new ByteArrayInputStream(bytes));
@@ -79,12 +69,10 @@ public class NormalizadorFoto {
                 return d.getInt(ExifIFD0Directory.TAG_ORIENTATION);
             }
         } catch (Exception e) {
-            // sem EXIF legível: a foto fica como está
         }
         return 1;
     }
 
-    /** Gira ou espelha a imagem como manda a tag Orientation, para o animal ficar em pé. */
     static BufferedImage orientar(BufferedImage src, int orientacao) {
         if (orientacao < 2 || orientacao > 8) return src;
         int w = src.getWidth(), h = src.getHeight();
@@ -102,7 +90,7 @@ public class NormalizadorFoto {
                     case 5 -> { sx = y; sy = x; }
                     case 6 -> { sx = y; sy = h - 1 - x; }
                     case 7 -> { sx = w - 1 - y; sy = h - 1 - x; }
-                    default -> { sx = w - 1 - y; sy = x; }   // 8
+                    default -> { sx = w - 1 - y; sy = x; }
                 }
                 out[y * ow + x] = px[sy * w + sx];
             }
@@ -112,11 +100,10 @@ public class NormalizadorFoto {
         return img;
     }
 
-    /** JPEG novo, desenhado a partir dos pixels: nenhum metadado do arquivo original sobrevive. */
     static byte[] jpegSemMetadados(BufferedImage img) throws IOException {
         BufferedImage rgb = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = rgb.createGraphics();
-        g.setColor(Color.WHITE);   // fundo para PNG com transparência
+        g.setColor(Color.WHITE);
         g.fillRect(0, 0, rgb.getWidth(), rgb.getHeight());
         g.drawImage(img, 0, 0, null);
         g.dispose();

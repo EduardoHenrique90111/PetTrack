@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 class MetadadosFotoTest {
-
     private final MetadadosFoto metadados = new MetadadosFoto();
 
     @Test

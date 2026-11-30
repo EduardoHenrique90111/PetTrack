@@ -12,7 +12,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MotorMatchTest {
-
     private static final Instant SUMICO = Instant.parse("2026-11-20T15:00:00Z");
     private static final double[] CARAMELO = {0, 0, 0, 0, 0.1, 0.8, 0.1, 0, 0, 0};
     private static final double[] PRETO_BRANCO = {0.5, 0, 0, 0.5, 0, 0, 0, 0, 0, 0};
@@ -87,7 +86,6 @@ class MotorMatchTest {
 
     @Test
     void vetoresDeModelosDiferentesNaoContamComoAparenciaZero() {
-        // Mesmo animal, mas o encontrado foi processado por outro modelo (ex.: o serviço de visão caiu).
         var mesmoModelo = encontrado(2L, Especie.CACHORRO, -23.56, -46.64, Duration.ofHours(6), CARAMELO, VET_A,
                 "sólido", List.of("caramelo"));
         var outroModelo = new PerfilRelato(3L, TipoRelato.ENCONTRADO, Especie.CACHORRO, Porte.MEDIO, -23.56, -46.64, 10,
@@ -98,7 +96,6 @@ class MotorMatchTest {
         assertThat(r).hasSize(2);
         var semAparencia = r.stream().filter(x -> x.candidato().id() == 3L).findFirst().orElseThrow();
         assertThat(semAparencia.visual()).isZero();
-        // Sem a reescala, o vetor ortogonal derrubaria a nota abaixo do limiar de aviso.
         assertThat(semAparencia.score()).isGreaterThan(ConfigMatch.padrao().limiarAviso());
     }
 }

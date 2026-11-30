@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
-/** O que o motor de match precisa saber de um relato, sem depender do banco. */
 public record PerfilRelato(
         Long id,
         TipoRelato tipo,
@@ -24,8 +23,6 @@ public record PerfilRelato(
         double[] assinaturaCor,
         double[] embedding,
         String modeloEmbedding) {
-
-    /** A aparência só se compara entre vetores do mesmo modelo e do mesmo tamanho. */
     public boolean aparenciaComparavelCom(PerfilRelato outro) {
         return embedding != null && outro.embedding != null && embedding.length == outro.embedding.length
                 && java.util.Objects.equals(modeloEmbedding, outro.modeloEmbedding);

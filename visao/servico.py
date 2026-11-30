@@ -1,17 +1,3 @@
-"""Serviço de visão computacional do PetTrack (US02).
-
-Recebe uma foto (corpo da requisição, image/jpeg ou image/png) em POST /embedding e devolve
-{"vetor": [...], "piso": 0.5, "modelo": "..."}: o vetor de aparência do OpenCLIP, normalizado,
-e o nome do modelo (o backend só compara vetores do mesmo modelo).
-
-    pip install -r requirements.txt
-    uvicorn servico:app --port 8001
-    # no backend Java: FARO_VISAO_URL=http://localhost:8001 mvn spring-boot:run
-
-SUPOSIÇÃO: modelo ViT-B-16 (pesos laion2b). Funciona em CPU (~0,3 s por foto); use GPU se houver.
-O piso 0.5 vem do protótipo: fotos de animais quaisquer já dão cosseno ~0.5 no CLIP.
-Ainda não testado de ponta a ponta: o ambiente onde foi escrito não conseguia baixar o PyTorch.
-"""
 import io
 
 import open_clip

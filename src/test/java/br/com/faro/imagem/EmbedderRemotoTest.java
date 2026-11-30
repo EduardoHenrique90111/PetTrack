@@ -12,7 +12,6 @@ import static br.com.faro.FotosSinteticas.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EmbedderRemotoTest {
-
     private HttpServer servidor;
 
     @AfterEach
@@ -46,7 +45,6 @@ class EmbedderRemotoTest {
         var e = new EmbedderRemoto("http://127.0.0.1:9", 0.5, new EmbedderCores());
         VetorAparencia v = e.gerarComModelo(animal(GRAMA, CARAMELO, null, 64, 64));
         assertThat(v.valores()).hasSize(new EmbedderCores().gerar(animal(GRAMA, CARAMELO, null, 64, 64)).length);
-        // Caiu para o local: o vetor sai marcado como local e não é comparado com vetores do serviço.
         assertThat(v.modelo()).isEqualTo("cores-v1");
     }
 }

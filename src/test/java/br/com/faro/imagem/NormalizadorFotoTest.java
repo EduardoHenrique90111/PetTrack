@@ -15,7 +15,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class NormalizadorFotoTest {
-
     private final MetadadosFoto metadados = new MetadadosFoto();
     private final byte[] fotoComGps = ler("/foto-com-gps.jpg");
 
@@ -34,7 +33,7 @@ class NormalizadorFotoTest {
 
     @Test
     void recusaFotoComPixelsDemais() throws Exception {
-        byte[] png = png(animal(GRAMA, CARAMELO, null, 640, 480));   // 0,3 megapixel
+        byte[] png = png(animal(GRAMA, CARAMELO, null, 640, 480));
         assertThatThrownBy(() -> new NormalizadorFoto(200_000).normalizar(png))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("grande demais");
@@ -50,19 +49,18 @@ class NormalizadorFotoTest {
 
     @Test
     void orientacaoExifDeixaOAnimalEmPe() {
-        // Imagem 3x2 com cores diferentes nos cantos; cada orientação leva o canto certo ao topo à esquerda.
         BufferedImage src = new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB);
         int a = 0x110000, b = 0x002200, c = 0x000033, d = 0x444444;
         src.setRGB(0, 0, a); src.setRGB(2, 0, b); src.setRGB(0, 1, c); src.setRGB(2, 1, d);
 
         assertThat(cantos(NormalizadorFoto.orientar(src, 1))).containsExactly(a, b, c, d);
-        assertThat(cantos(NormalizadorFoto.orientar(src, 2))).containsExactly(b, a, d, c);   // espelho
-        assertThat(cantos(NormalizadorFoto.orientar(src, 3))).containsExactly(d, c, b, a);   // 180°
-        assertThat(cantos(NormalizadorFoto.orientar(src, 4))).containsExactly(c, d, a, b);   // espelho vertical
-        assertThat(cantos(NormalizadorFoto.orientar(src, 5))).containsExactly(a, c, b, d);   // transposta
-        assertThat(cantos(NormalizadorFoto.orientar(src, 6))).containsExactly(c, a, d, b);   // 90° horário
-        assertThat(cantos(NormalizadorFoto.orientar(src, 7))).containsExactly(d, b, c, a);   // transversa
-        assertThat(cantos(NormalizadorFoto.orientar(src, 8))).containsExactly(b, d, a, c);   // 90° anti-horário
+        assertThat(cantos(NormalizadorFoto.orientar(src, 2))).containsExactly(b, a, d, c);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 3))).containsExactly(d, c, b, a);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 4))).containsExactly(c, d, a, b);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 5))).containsExactly(a, c, b, d);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 6))).containsExactly(c, a, d, b);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 7))).containsExactly(d, b, c, a);
+        assertThat(cantos(NormalizadorFoto.orientar(src, 8))).containsExactly(b, d, a, c);
         assertThat(NormalizadorFoto.orientar(src, 6).getWidth()).isEqualTo(2);
     }
 
@@ -78,7 +76,6 @@ class NormalizadorFotoTest {
         assertThat(metadados.ler(armazenamento.ler(nova.nome())).temLocal()).isFalse();
     }
 
-    /** Topo esquerdo, topo direito, base esquerda, base direita. */
     private static int[] cantos(BufferedImage i) {
         int w = i.getWidth() - 1, h = i.getHeight() - 1;
         return new int[]{i.getRGB(0, 0) & 0xffffff, i.getRGB(w, 0) & 0xffffff, i.getRGB(0, h) & 0xffffff, i.getRGB(w, h) & 0xffffff};

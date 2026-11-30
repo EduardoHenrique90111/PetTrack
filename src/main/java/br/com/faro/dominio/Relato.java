@@ -4,13 +4,11 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** Um relato é um pet perdido (cadastrado pelo tutor) ou um animal encontrado/avistado. */
 @Entity
 @Table(name = "relato", indexes = {
         @Index(name = "idx_relato_busca", columnList = "tipo,status,latitude,longitude")
 })
 public class Relato {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -33,13 +31,11 @@ public class Relato {
     @Column(nullable = false)
     private StatusRelato status = StatusRelato.ATIVO;
 
-    /** Nome do pet (só para PERDIDO). */
     private String nomePet;
 
     @Column(length = 1000)
     private String descricao;
 
-    /** Contato de quem criou o relato. Nunca é exposto na API pública. */
     @Column(nullable = false)
     private String contato;
 
@@ -52,7 +48,6 @@ public class Relato {
     @Column(nullable = false)
     private double raioKm = 10.0;
 
-    /** Quando o animal foi visto pela última vez (PERDIDO) ou avistado (ENCONTRADO). */
     @Column(nullable = false)
     private Instant vistoEm;
 
@@ -61,9 +56,8 @@ public class Relato {
 
     private String caminhoFoto;
 
-    // Características extraídas da foto
-    private String coresPrincipais;   // ex.: "caramelo,branco"
-    private String padrao;            // sólido, bicolor, tricolor, malhado
+    private String coresPrincipais;
+    private String padrao;
 
     @Convert(converter = VetorConverter.class)
     @Column(length = 2000)
@@ -73,7 +67,6 @@ public class Relato {
     @Column(length = 8000)
     private double[] embedding;
 
-    /** Modelo que gerou o {@link #embedding} (ex.: "cores-v1"). Só vetores do mesmo modelo se comparam. */
     @Column(length = 100)
     private String modeloEmbedding;
 

@@ -20,15 +20,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Animais parecidos: as duas fotos lado a lado, a semelhança e a distância, as respostas
- * "é o meu / talvez / não é" e o botão para ver os dois pontos no mapa (US04).
- */
 public class MatchesActivity extends Activity {
-
-    /** Resposta JSON do cadastro: {"relato": {...}, "matches": [...]}. */
     public static final String EXTRA_CADASTRO = "cadastro";
-    /** Id de um match para abrir sozinho (vindo de um aviso). */
     public static final String EXTRA_MATCH_ID = "matchId";
 
     private final ExecutorService fundo = Executors.newFixedThreadPool(3);
@@ -85,7 +78,6 @@ public class MatchesActivity extends Activity {
         try {
             JSONObject perdido = m.getJSONObject("perdido"), encontrado = m.getJSONObject("encontrado");
             long id = m.getLong("id");
-            // Sem porcentagem: a nota ainda não foi calibrada e semelhança não confirma identidade.
             String nivel = m.optString("nivelTexto", "parecido");
             ((TextView) item.findViewById(R.id.textoScore)).setText(String.format(Locale.forLanguageTag("pt-BR"),
                     "%s · cerca de %.1f km", Character.toUpperCase(nivel.charAt(0)) + nivel.substring(1),
@@ -111,7 +103,6 @@ public class MatchesActivity extends Activity {
                 Bitmap b = new ApiCliente(this).baixarImagem(caminho);
                 runOnUiThread(() -> alvo.setImageBitmap(b));
             } catch (Exception ignorado) {
-                // sem foto: deixa o espaço vazio
             }
         });
     }
@@ -132,7 +123,6 @@ public class MatchesActivity extends Activity {
         });
     }
 
-    /** Abre o Google Maps (ou outro app de mapa) com o trajeto entre onde o pet sumiu e onde foi visto. */
     private void abrirMapa(JSONObject perdido, JSONObject encontrado) {
         try {
             String url = String.format(Locale.US,

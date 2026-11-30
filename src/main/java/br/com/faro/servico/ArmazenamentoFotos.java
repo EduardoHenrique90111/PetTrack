@@ -10,14 +10,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/**
- * Guarda as fotos em disco, sempre como JPEG sem metadados (sem GPS). Em produção, troque por
- * S3 com URL assinada e CDN.
- */
 @Service
 public class ArmazenamentoFotos {
-
-    /** Extensão das fotos antigas, gravadas com os bytes originais (e o EXIF) antes desta versão. */
     private static final String EXTENSAO_ANTIGA = ".img";
 
     private final Path pasta;
@@ -30,7 +24,6 @@ public class ArmazenamentoFotos {
         Files.createDirectories(this.pasta);
     }
 
-    /** Valida, endireita e regrava a foto sem metadados. Devolve o nome do arquivo e a imagem. */
     public FotoSalva salvar(byte[] bytes) throws IOException {
         NormalizadorFoto.FotoNormalizada foto = normalizador.normalizar(bytes);
         String nome = UUID.randomUUID() + ".jpg";
@@ -38,7 +31,6 @@ public class ArmazenamentoFotos {
         return new FotoSalva(nome, foto.imagem());
     }
 
-    /** Bytes da foto para publicar. Fotos antigas são limpas na hora, para não vazar o GPS. */
     public byte[] ler(String nome) throws IOException {
         Path p = pasta.resolve(nome).normalize();
         if (!p.startsWith(pasta)) throw new IllegalArgumentException("Caminho inválido");

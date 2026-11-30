@@ -7,7 +7,6 @@ import br.com.faro.dominio.TipoRelato;
 
 import java.time.Instant;
 
-/** Dados de um relato novo, já validados pela camada web. */
 public record NovoRelato(
         TipoRelato tipo,
         Especie especie,

@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/matches")
 public class MatchController {
-
     private final RelatoService servico;
     private final ConfigMatch cfg;
 
@@ -23,7 +22,6 @@ public class MatchController {
 
     public record RespostaTutor(RelatoService.Resposta resposta) {}
 
-    /** O tutor responde "é o meu" (E_MEU), "talvez" (TALVEZ) ou "não é" (NAO_E). */
     @PostMapping("/{id}/resposta")
     public MatchDto responder(@PathVariable Long id, @RequestBody RespostaTutor corpo) {
         if (corpo == null || corpo.resposta() == null) throw new IllegalArgumentException("Informe a resposta.");
