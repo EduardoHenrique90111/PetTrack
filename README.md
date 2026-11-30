@@ -13,15 +13,19 @@ Este repositório tem:
 
 ## Como rodar
 
+Precisa só do Java 21. O `mvnw` baixa o Maven sozinho na primeira vez.
+
 ```bash
-mvn spring-boot:run
-# abra http://localhost:8080
+./mvnw spring-boot:run          # Linux e macOS
+mvnw.cmd spring-boot:run        # Windows
 ```
+
+Depois abra http://localhost:8080.
 
 Testes:
 
 ```bash
-mvn test
+./mvnw test
 ```
 
 Por padrão usa um banco H2 em arquivo (`./dados`) e guarda as fotos em `./fotos`.
@@ -30,12 +34,12 @@ Por padrão usa um banco H2 em arquivo (`./dados`) e guarda as fotos em `./fotos
 
 ```bash
 docker compose up -d                                         # sobe o Postgres 16
-mvn spring-boot:run -Dspring-boot.run.profiles=postgres      # usa faro/faro em localhost:5432
+./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres      # usa faro/faro em localhost:5432
 ```
 
 O esquema é criado pelo Flyway (`src/main/resources/db/migration`). Outros servidores:
 `DATABASE_URL`, `DATABASE_USER` e `DATABASE_PASSWORD`. Para rodar os testes também no Postgres:
-`FARO_TESTE_POSTGRES=jdbc:postgresql://localhost:5432/faro_teste mvn test`.
+`FARO_TESTE_POSTGRES=jdbc:postgresql://localhost:5432/faro_teste ./mvnw test`.
 
 ### Visão computacional
 
@@ -43,7 +47,7 @@ Sem configuração, o backend usa um comparador leve de cores. Para usar o OpenC
 
 ```bash
 cd visao && pip install -r requirements.txt && uvicorn servico:app --port 8001
-FARO_VISAO_URL=http://localhost:8001 mvn spring-boot:run
+FARO_VISAO_URL=http://localhost:8001 ./mvnw spring-boot:run
 ```
 
 ## Como funciona o match
