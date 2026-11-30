@@ -9,9 +9,7 @@ import android.os.Bundle;
 import android.widget.EditText;
 import android.widget.Toast;
 
-/** Tela inicial: "Perdi meu pet", "Encontrei um animal" e "Meus avisos". */
 public class MainActivity extends Activity {
-
     private EditText campoContato;
     private EditText campoServidor;
 
@@ -43,7 +41,6 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, RelatoActivity.class).putExtra(RelatoActivity.EXTRA_TIPO, tipo));
     }
 
-    /** Salva contato e servidor; o contato é obrigatório para receber avisos. */
     private boolean salvar() {
         String contato = campoContato.getText().toString().trim();
         if (contato.isEmpty()) {

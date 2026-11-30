@@ -12,7 +12,6 @@ import java.util.NoSuchElementException;
 
 @RestControllerAdvice
 public class TratadorErros {
-
     @ExceptionHandler(NoSuchElementException.class)
     public ProblemDetail naoEncontrado(NoSuchElementException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());

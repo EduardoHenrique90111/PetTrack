@@ -7,9 +7,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
-/** Canal e exibição das notificações do sistema (US05, Task 4). */
 public final class Avisos {
-
     static final String CANAL = "avisos_match";
 
     private Avisos() {}

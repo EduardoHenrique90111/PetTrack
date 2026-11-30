@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MatchRepository extends JpaRepository<Match, Long> {
-
     Optional<Match> findByPerdidoIdAndEncontradoId(Long perdidoId, Long encontradoId);
 
     @Query("""

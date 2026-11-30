@@ -6,10 +6,10 @@ fotos/
 *.iml
 .vscode/
 
-# Android
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
 android/.idea/
 *.apk
+__pycache__/

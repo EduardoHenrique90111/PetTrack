@@ -2,9 +2,7 @@ package br.com.faro.imagem;
 
 import java.util.List;
 
-/** Cores de pelagem com o nome que o usuário vê. */
 public final class PaletaPelagem {
-
     public record Cor(String nome, double[] lab) {}
 
     public static final List<Cor> CORES = List.of(
@@ -28,7 +26,6 @@ public final class PaletaPelagem {
         return new Cor(nome, CorLab.deRgb(r, g, b));
     }
 
-    /** Índice da cor da paleta mais próxima. */
     public static int maisProxima(double[] lab) {
         int melhor = 0;
         double menor = Double.MAX_VALUE;
@@ -42,7 +39,6 @@ public final class PaletaPelagem {
         return melhor;
     }
 
-    /** Atribuição suave: caramelo e dourado contam parecido. Soma 1. */
     public static double[] atribuicaoSuave(double[] lab) {
         double[] p = new double[TAMANHO];
         double soma = 0;

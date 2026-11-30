@@ -7,8 +7,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface RelatoRepository extends JpaRepository<Relato, Long> {
-
-    /** Pré-filtro barato por caixa geográfica; o raio exato é aplicado depois pelo motor. */
     @Query("""
             select r from Relato r
             where r.tipo = :tipo and r.status = br.com.faro.dominio.StatusRelato.ATIVO

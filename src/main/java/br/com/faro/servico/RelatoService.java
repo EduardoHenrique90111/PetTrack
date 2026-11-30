@@ -4,6 +4,7 @@ import br.com.faro.dominio.*;
 import br.com.faro.imagem.CaracteristicasPelagem;
 import br.com.faro.imagem.Embedder;
 import br.com.faro.imagem.ExtratorCaracteristicas;
+import br.com.faro.imagem.VetorAparencia;
 import br.com.faro.match.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-/** Cadastro de relatos e matching nos dois sentidos (perdido -> encontrados, encontrado -> perdidos). */
 @Service
 public class RelatoService {
-
     private final RelatoRepository relatos;
     private final MatchRepository matches;
     private final ArmazenamentoFotos fotos;
@@ -52,7 +51,7 @@ public class RelatoService {
         r.setEspecie(novo.especie() == null ? Especie.DESCONHECIDO : novo.especie());
         r.setPorte(novo.porte());
         r.setSituacao(novo.tipo() == TipoRelato.ENCONTRADO ? novo.situacao() : null);
-        r.setNomePet(novo.tipo() == TipoRelato.PERDIDO ? novo.nomePet() : null);   // nome só faz sentido para o tutor
+        r.setNomePet(novo.tipo() == TipoRelato.PERDIDO ? novo.nomePet() : null);
         r.setDescricao(novo.descricao());
         r.setContato(novo.contato());
         r.setLatitude(novo.latitude());
@@ -63,16 +62,16 @@ public class RelatoService {
         r.setCoresPrincipais(String.join(",", car.coresPrincipais()));
         r.setPadrao(car.padrao());
         r.setAssinaturaCor(car.assinaturaCor());
-        r.setEmbedding(embedder.gerar(foto.imagem()));
+        VetorAparencia vetor = embedder.gerarComModelo(foto.imagem());
+        r.setEmbedding(vetor.valores());
+        r.setModeloEmbedding(vetor.modelo());
         r = relatos.save(r);
 
         return new Cadastro(r, procurarMatches(r));
     }
 
-    /** Roda o motor para um relato, grava os pares novos e dispara os avisos. */
     @Transactional
     public List<Match> procurarMatches(Relato r) {
-        // Para um encontrado, o raio de cada perdido pode chegar a 30 km: busca na caixa maior.
         double raioBusca = r.getTipo() == TipoRelato.PERDIDO ? r.getRaioKm() : 30.0;
         Geo.Caixa cx = Geo.caixa(r.getLatitude(), r.getLongitude(), raioBusca);
         List<PerfilRelato> candidatos = relatos.buscarAtivosNaCaixa(r.getTipo().oposto(),
@@ -134,6 +133,10 @@ public class RelatoService {
             case NAO_E -> StatusMatch.DESCARTADO;
         });
         m.setRespondidoEm(Instant.now());
+        if (resposta == Resposta.E_MEU) {
+            m.getPerdido().setStatus(StatusRelato.REENCONTRADO);
+            m.getEncontrado().setStatus(StatusRelato.REENCONTRADO);
+        }
         if (resposta != Resposta.NAO_E) notificacoes.avisarLocalizador(m);
         return m;
     }

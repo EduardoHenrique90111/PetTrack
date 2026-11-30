@@ -1,6 +1,3 @@
-# Sobe o PostgreSQL local para o PetTrack:
-#   docker compose up -d
-#   mvn spring-boot:run -Dspring-boot.run.profiles=postgres
 services:
   postgres:
     image: postgres:16

@@ -14,14 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-/**
- * US02: usa uma biblioteca de visão computacional (OpenCLIP, no serviço Python da pasta
- * {@code visao/}) para gerar o vetor de aparência. O serviço recebe a foto em JPEG em
- * {@code POST /embedding} e devolve {@code {"vetor": [...], "piso": 0.5}}.
- * Se o serviço cair, usa o embedder local de cores para o cadastro não falhar.
- */
 public class EmbedderRemoto implements Embedder {
-
     private static final Logger log = LoggerFactory.getLogger(EmbedderRemoto.class);
 
     private final URI endpoint;
@@ -39,6 +32,16 @@ public class EmbedderRemoto implements Embedder {
 
     @Override
     public double[] gerar(BufferedImage imagem) {
+        return gerarComModelo(imagem).valores();
+    }
+
+    @Override
+    public String modelo() {
+        return "remoto";
+    }
+
+    @Override
+    public VetorAparencia gerarComModelo(BufferedImage imagem) {
         try {
             ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
             BufferedImage rgb = new BufferedImage(imagem.getWidth(), imagem.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -51,7 +54,8 @@ public class EmbedderRemoto implements Embedder {
                     .build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) throw new IllegalStateException("HTTP " + resp.statusCode());
-            JsonNode vetor = json.readTree(resp.body()).get("vetor");
+            JsonNode corpo = json.readTree(resp.body());
+            JsonNode vetor = corpo.get("vetor");
             double[] v = new double[vetor.size()];
             double norma = 0;
             for (int i = 0; i < v.length; i++) {
@@ -60,11 +64,12 @@ public class EmbedderRemoto implements Embedder {
             }
             norma = Math.sqrt(norma);
             for (int i = 0; i < v.length; i++) v[i] /= norma;
-            return v;
+            String modelo = corpo.hasNonNull("modelo") ? corpo.get("modelo").asText() : modelo();
+            return new VetorAparencia(modelo, v);
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             log.warn("Serviço de visão indisponível ({}); usando o embedder local de cores", e.getMessage());
-            return reserva.gerar(imagem);
+            return reserva.gerarComModelo(imagem);
         }
     }
 

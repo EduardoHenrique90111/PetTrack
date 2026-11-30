@@ -3,9 +3,7 @@ package br.com.faro.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** Configurações salvas no aparelho: servidor, contato do usuário e último aviso já mostrado. */
 public final class Preferencias {
-
     private static final String ARQUIVO = "pettrack";
 
     private Preferencias() {}

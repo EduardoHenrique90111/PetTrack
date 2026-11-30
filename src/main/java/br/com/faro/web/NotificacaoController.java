@@ -7,14 +7,9 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Caixa de avisos de um contato. SUPOSIÇÃO: sem login no MVP técnico; antes de ir ao ar, este
- * endpoint precisa de autenticação (código por telefone ou e-mail), como diz a especificação.
- */
 @RestController
 @RequestMapping("/api/notificacoes")
 public class NotificacaoController {
-
     private final NotificacaoService servico;
 
     public NotificacaoController(NotificacaoService servico) {

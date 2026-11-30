@@ -5,13 +5,8 @@ import org.springframework.stereotype.Component;
 import java.awt.image.BufferedImage;
 import java.util.*;
 
-/**
- * Extrai cores dominantes da pelagem, assinatura de cor e padrão, sem rede neural.
- * Porta para Java do protótipo em Python (match-prototipo/faro_match/features.py).
- */
 @Component
 public class ExtratorCaracteristicas {
-
     private static final int LADO = 128;
     private static final int K = 5;
 
@@ -47,14 +42,13 @@ public class ExtratorCaracteristicas {
         double trocas = fragmentacao(km.rotulos(), n);
         String padrao;
         if (significativas <= 1) padrao = "sólido";
-        else if (trocas > 0.35) padrao = "malhado";   // rajado, tigrado, manchas pequenas
+        else if (trocas > 0.35) padrao = "malhado";
         else if (significativas == 2) padrao = "bicolor";
         else padrao = "tricolor";
 
         return new CaracteristicasPelagem(dominantes, assinatura, padrao);
     }
 
-    /** Proporção de pixels vizinhos com rótulos diferentes (vertical + horizontal). */
     static double fragmentacao(int[] rotulos, int n) {
         int vert = 0, horiz = 0;
         for (int y = 0; y < n - 1; y++)

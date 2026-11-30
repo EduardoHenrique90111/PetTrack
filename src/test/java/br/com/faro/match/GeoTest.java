@@ -6,10 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 class GeoTest {
-
     @Test
     void distanciaEntrePracaDaSeEAvenidaPaulista() {
-        // Praça da Sé -> MASP: cerca de 2,6 km em linha reta
         double d = Geo.haversineKm(-23.5503, -46.6339, -23.5614, -46.6559);
         assertThat(d).isCloseTo(2.6, within(0.4));
     }
@@ -30,12 +28,21 @@ class GeoTest {
     }
 
     @Test
-    void localAproximadoFicaAte300MetrosEEhEstavel() {
-        for (long id = 1; id <= 200; id++) {
-            double[] p = Geo.aproximar(-23.55, -46.63, id, 300);
-            double m = Geo.haversineKm(-23.55, -46.63, p[0], p[1]) * 1000;
-            assertThat(m).isBetween(100.0, 301.0);
-            assertThat(Geo.aproximar(-23.55, -46.63, id, 300)).containsExactly(p);
+    void localPublicoEhOCentroDaCelulaEFicaAteUns350Metros() {
+        java.util.Random r = new java.util.Random(42);
+        for (int i = 0; i < 500; i++) {
+            double lat = -33 + r.nextDouble() * 38, lon = -73 + r.nextDouble() * 39;
+            double[] c = Geo.centroDaCelula(lat, lon, 500);
+            assertThat(Geo.haversineKm(lat, lon, c[0], c[1]) * 1000).isLessThan(360.0);
+            assertThat(Geo.centroDaCelula(lat, lon, 500)).containsExactly(c);
         }
+    }
+
+    @Test
+    void doisEnderecosNaMesmaCelulaPublicamOMesmoPonto() {
+        double[] a = Geo.centroDaCelula(-23.55120, -46.63200, 500);
+        double[] b = Geo.centroDaCelula(-23.55160, -46.63250, 500);
+        assertThat(a).containsExactly(b);
+        assertThat(Geo.centroDaCelula(a[0], a[1], 500)).containsExactly(a);
     }
 }

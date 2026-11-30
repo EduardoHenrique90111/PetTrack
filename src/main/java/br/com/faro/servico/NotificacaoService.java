@@ -1,6 +1,9 @@
 package br.com.faro.servico;
 
 import br.com.faro.dominio.*;
+import br.com.faro.match.ConfigMatch;
+import br.com.faro.match.LocalPublico;
+import br.com.faro.match.NivelSemelhanca;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -8,24 +11,22 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Regras de aviso da especificação: no máximo 5 avisos por caso a cada 24 h; um avistamento
- * "estou com ele" sempre avisa (o animal está seguro e alguém espera).
- */
 @Service
 public class NotificacaoService {
-
     static final int MAX_AVISOS_POR_CASO_24H = 5;
+
+    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
     private final NotificacaoRepository repo;
     private final CanalNotificacao canal;
+    private final ConfigMatch cfg;
 
-    public NotificacaoService(NotificacaoRepository repo, CanalNotificacao canal) {
+    public NotificacaoService(NotificacaoRepository repo, CanalNotificacao canal, ConfigMatch cfg) {
         this.repo = repo;
         this.canal = canal;
+        this.cfg = cfg;
     }
 
-    /** Avisa o tutor do pet perdido sobre um match. Devolve true se o aviso saiu. */
     public boolean avisarTutor(Match m) {
         Relato perdido = m.getPerdido();
         Relato encontrado = m.getEncontrado();
@@ -34,19 +35,18 @@ public class NotificacaoService {
         if (!urgente && recentes >= MAX_AVISOS_POR_CASO_24H) return false;
 
         String nome = perdido.getNomePet() != null && !perdido.getNomePet().isBlank() ? perdido.getNomePet() : "seu pet";
+        String parecido = NivelSemelhanca.de(m.getScore(), cfg).texto();
+        String km = String.format(PT_BR, "%.1f", LocalPublico.distanciaKm(perdido, encontrado));
         String onde = switch (encontrado.getSituacao() == null ? Situacao.VI_PASSANDO : encontrado.getSituacao()) {
-            case ESTOU_COM_ELE -> "Alguém está com um animal";
-            case EM_ABRIGO -> "Um animal num abrigo";
-            case VI_PASSANDO -> "Um animal";
+            case ESTOU_COM_ELE -> String.format("Alguém está com um animal %s com %s, a cerca de %s km.", parecido, nome, km);
+            case EM_ABRIGO -> String.format("Um animal %s com %s está num abrigo a cerca de %s km.", parecido, nome, km);
+            case VI_PASSANDO -> String.format("Um animal %s com %s foi visto a cerca de %s km.", parecido, nome, km);
         };
-        String msg = String.format(Locale.forLanguageTag("pt-BR"),
-                "%s parecido com %s foi visto a %.1f km. Semelhança de %d%%. Abra o match %d para comparar.",
-                onde, nome, m.getDistanciaKm(), Math.round(m.getScore() * 100), m.getId());
+        String msg = onde + " Só você pode confirmar se é ele: abra o match " + m.getId() + " e compare as fotos.";
         enviar(new Notificacao(perdido.getContato(), perdido.getId(), m.getId(), msg, canal.nome()));
         return true;
     }
 
-    /** Avisa quem encontrou quando o tutor responde "é o meu" ou "talvez". */
     public void avisarLocalizador(Match m) {
         String msg = m.getStatus() == StatusMatch.CONFIRMADO
                 ? "O tutor disse que o animal que você registrou é o pet dele. Obrigado! Combine o reencontro pelo app."

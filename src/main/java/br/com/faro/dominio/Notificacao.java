@@ -4,11 +4,9 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** Aviso enviado a um contato. No MVP fica registrado aqui; o envio por push/e-mail é um adaptador. */
 @Entity
 @Table(name = "notificacao", indexes = @Index(name = "idx_notif_contato", columnList = "contato"))
 public class Notificacao {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -16,7 +14,6 @@ public class Notificacao {
     @Column(nullable = false)
     private String contato;
 
-    /** Relato ao qual o aviso se refere (usado no limite de avisos por caso). */
     private Long relatoId;
 
     private Long matchId;

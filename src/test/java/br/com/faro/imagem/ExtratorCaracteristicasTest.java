@@ -6,7 +6,6 @@ import static br.com.faro.FotosSinteticas.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ExtratorCaracteristicasTest {
-
     private final ExtratorCaracteristicas extrator = new ExtratorCaracteristicas();
     private final EmbedderCores embedder = new EmbedderCores();
 
