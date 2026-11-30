@@ -1,7 +1,8 @@
 """Serviço de visão computacional do PetTrack (US02).
 
 Recebe uma foto (corpo da requisição, image/jpeg ou image/png) em POST /embedding e devolve
-{"vetor": [...], "piso": 0.5}: o vetor de aparência do OpenCLIP, normalizado.
+{"vetor": [...], "piso": 0.5, "modelo": "..."}: o vetor de aparência do OpenCLIP, normalizado,
+e o nome do modelo (o backend só compara vetores do mesmo modelo).
 
     pip install -r requirements.txt
     uvicorn servico:app --port 8001
@@ -26,9 +27,12 @@ modelo.eval()
 app = FastAPI(title="PetTrack visão")
 
 
+NOME_MODELO = f"openclip-{MODELO}-{PESOS}"
+
+
 @app.get("/saude")
 def saude():
-    return {"modelo": MODELO, "dispositivo": dispositivo}
+    return {"modelo": NOME_MODELO, "dispositivo": dispositivo}
 
 
 @app.post("/embedding")
@@ -41,4 +45,4 @@ async def embedding(req: Request):
     with torch.no_grad():
         v = modelo.encode_image(preprocessar(img).unsqueeze(0).to(dispositivo))
         v = v / v.norm(dim=-1, keepdim=True)
-    return {"vetor": v[0].cpu().tolist(), "piso": 0.5}
+    return {"vetor": v[0].cpu().tolist(), "piso": 0.5, "modelo": NOME_MODELO}

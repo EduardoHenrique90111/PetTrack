@@ -1,15 +1,15 @@
 package br.com.faro.web;
 
 import br.com.faro.dominio.*;
-import br.com.faro.match.Geo;
+import br.com.faro.match.LocalPublico;
 
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
 /**
- * Visão pública de um relato: sem contato e, para pets perdidos, com o local deslocado em até
- * 300 m para não expor a casa do tutor.
+ * Visão pública de um relato: sem contato e, para pets perdidos e para quem está com o animal,
+ * com o local trocado pelo centro de uma célula de cerca de 500 m, para não expor a casa de ninguém.
  */
 public record RelatoPublico(
         Long id,
@@ -29,13 +29,9 @@ public record RelatoPublico(
         String padrao,
         String fotoUrl) {
 
-    static final double DESLOCAMENTO_METROS = 300;
-
     public static RelatoPublico de(Relato r) {
-        boolean aproximar = r.getTipo() == TipoRelato.PERDIDO;
-        double[] p = aproximar
-                ? Geo.aproximar(r.getLatitude(), r.getLongitude(), r.getId(), DESLOCAMENTO_METROS)
-                : new double[]{r.getLatitude(), r.getLongitude()};
+        boolean aproximar = LocalPublico.privado(r);
+        double[] p = LocalPublico.ponto(r);
         List<String> cores = r.getCoresPrincipais() == null || r.getCoresPrincipais().isBlank()
                 ? List.of() : Arrays.asList(r.getCoresPrincipais().split(","));
         return new RelatoPublico(r.getId(), r.getTipo(), r.getEspecie(), r.getPorte(), r.getSituacao(),

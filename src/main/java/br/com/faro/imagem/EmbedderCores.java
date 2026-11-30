@@ -42,6 +42,11 @@ public class EmbedderCores implements Embedder {
     }
 
     @Override
+    public String modelo() {
+        return "cores-v1";
+    }
+
+    @Override
     public double pisoVisual() {
         return 0.5;
     }

@@ -59,12 +59,17 @@ class FluxoRelatoTest {
         assertThat(matches).hasSize(1);
         assertThat(matches.get(0).at("/perdido/id").asLong()).isEqualTo(idPerdido);
         assertThat(matches.get(0).get("status").asText()).isEqualTo("NOTIFICADO");
+        assertThat(matches.get(0).get("nivel").asText()).isIn("MUITO_PARECIDO", "PARECIDO");
+        // Quem está com o animal também tem o local publicado só na célula de 500 m
+        assertThat(achado.at("/relato/localAproximado").asBoolean()).isTrue();
         long idMatch = matches.get(0).get("id").asLong();
 
         mvc.perform(get("/api/notificacoes").param("contato", "tutora@exemplo.com"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].matchId").value(idMatch))
-                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("Alguém está com um animal")));
+                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("Alguém está com um animal")))
+                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("Só você pode confirmar")))
+                .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("%"))));
 
         mvc.perform(get("/api/relatos/" + idPerdido + "/matches"))
                 .andExpect(status().isOk())
@@ -78,13 +83,17 @@ class FluxoRelatoTest {
         mvc.perform(get("/api/notificacoes").param("contato", "localizador@exemplo.com"))
                 .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("é o pet dele")));
 
+        // "É o meu" encerra os dois casos: saem do mapa e não geram novos matches
+        mvc.perform(get("/api/relatos/" + idPerdido)).andExpect(jsonPath("$.status").value("REENCONTRADO"));
+        mvc.perform(get("/api/relatos/" + achado.at("/relato/id").asLong())).andExpect(jsonPath("$.status").value("REENCONTRADO"));
+
         mvc.perform(post("/api/relatos/" + idPerdido + "/encerrar").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reencontrado\":true}"))
                 .andExpect(jsonPath("$.status").value("REENCONTRADO"));
 
         mvc.perform(get("/api/relatos/" + idPerdido + "/foto"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG));
     }
 
     @Test
@@ -108,6 +117,28 @@ class FluxoRelatoTest {
                         .param("tipo", "ENCONTRADO").param("contato", "x@y.com"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("localização")));
+    }
+
+    @Test
+    void fotoPublicadaNaoTemGpsELocalDoTutorFicaNaCelula() throws Exception {
+        byte[] foto = getClass().getResourceAsStream("/foto-com-gps.jpg").readAllBytes();   // GPS -23.5503, -46.6339
+        String body = mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "foto.jpg", "image/jpeg", foto))
+                        .param("tipo", "PERDIDO").param("contato", "casa@exemplo.com").param("nomePet", "Rex"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        JsonNode r = json.readTree(body).get("relato");
+
+        // O ponto público é o centro da célula, não o ponto da foto
+        double[] centro = br.com.faro.match.Geo.centroDaCelula(-23.5503, -46.6339, 500);
+        assertThat(r.get("latitude").asDouble()).isCloseTo(centro[0], org.assertj.core.data.Offset.offset(1e-5));
+        assertThat(r.get("longitude").asDouble()).isCloseTo(centro[1], org.assertj.core.data.Offset.offset(1e-5));
+
+        // A foto publicada foi regravada sem metadados: não dá para tirar o GPS dela
+        byte[] publicada = mvc.perform(get("/api/relatos/" + r.get("id").asLong() + "/foto"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        mvc.perform(multipart("/api/relatos/metadados-foto").file(new MockMultipartFile("foto", "p.jpg", "image/jpeg", publicada)))
+                .andExpect(jsonPath("$.latitude").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.tiradaEm").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test

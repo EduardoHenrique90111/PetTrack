@@ -84,16 +84,16 @@ public class MatchesActivity extends Activity {
     private void preencher(View item, JSONObject m) {
         try {
             JSONObject perdido = m.getJSONObject("perdido"), encontrado = m.getJSONObject("encontrado");
-            JSONObject notas = m.getJSONObject("notas");
             long id = m.getLong("id");
+            // Sem porcentagem: a nota ainda não foi calibrada e semelhança não confirma identidade.
+            String nivel = m.optString("nivelTexto", "parecido");
             ((TextView) item.findViewById(R.id.textoScore)).setText(String.format(Locale.forLanguageTag("pt-BR"),
-                    "Semelhança %d%% · %.1f km", Math.round(m.getDouble("score") * 100), m.getDouble("distanciaKm")));
+                    "%s · cerca de %.1f km", Character.toUpperCase(nivel.charAt(0)) + nivel.substring(1),
+                    m.getDouble("distanciaKm")));
             ((TextView) item.findViewById(R.id.textoDetalhe)).setText(String.format(Locale.forLanguageTag("pt-BR"),
-                    "%s · %s\nVisual %d%% · Cor %d%% · Atributos %d%% · %s",
+                    "%s · %s · %s\nCompare as fotos: só o tutor confirma se é o mesmo animal.",
                     perdido.optString("nomePet", "Pet").isEmpty() ? "Pet" : perdido.optString("nomePet", "Pet"),
-                    juntar(encontrado.getJSONArray("cores")),
-                    Math.round(notas.getDouble("visual") * 100), Math.round(notas.getDouble("cor") * 100),
-                    Math.round(notas.getDouble("atributos") * 100), m.getString("status")));
+                    juntar(encontrado.getJSONArray("cores")), m.getString("status")));
             carregarFoto(item.findViewById(R.id.fotoPerdido), perdido.getString("fotoUrl"));
             carregarFoto(item.findViewById(R.id.fotoEncontrado), encontrado.getString("fotoUrl"));
             item.findViewById(R.id.botaoEMeu).setOnClickListener(v -> responder(item, id, "E_MEU"));

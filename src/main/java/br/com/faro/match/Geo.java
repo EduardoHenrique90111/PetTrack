@@ -31,16 +31,19 @@ public final class Geo {
         return Math.exp(-3.0 * x * x);
     }
 
+    /** Lado da célula usada para publicar locais privados, em metros. */
+    public static final double CELULA_PRIVADA_METROS = 500;
+
     /**
-     * Ponto deslocado de forma determinística em até {@code maxMetros}, para não expor
-     * o endereço exato do tutor no mapa público.
+     * Centro da célula de uma grade fixa (cerca de {@code ladoMetros} de lado) que contém o ponto.
+     * Quem vê o ponto público só descobre a célula, nunca o endereço: não há sorteio para desfazer,
+     * e o mesmo ponto cai sempre no mesmo centro.
      */
-    public static double[] aproximar(double lat, double lon, long semente, double maxMetros) {
-        java.util.Random r = new java.util.Random(semente * 7919L + 17);
-        double dist = maxMetros * (0.4 + 0.6 * r.nextDouble()) / 1000.0;
-        double ang = r.nextDouble() * 2 * Math.PI;
-        double dlat = Math.toDegrees(dist * Math.cos(ang) / RAIO_TERRA_KM);
-        double dlon = Math.toDegrees(dist * Math.sin(ang) / (RAIO_TERRA_KM * Math.cos(Math.toRadians(lat))));
-        return new double[]{lat + dlat, lon + dlon};
+    public static double[] centroDaCelula(double lat, double lon, double ladoMetros) {
+        double dLat = Math.toDegrees(ladoMetros / 1000.0 / RAIO_TERRA_KM);
+        double latC = (Math.floor(lat / dLat) + 0.5) * dLat;
+        double dLon = dLat / Math.max(Math.cos(Math.toRadians(latC)), 1e-6);
+        double lonC = (Math.floor(lon / dLon) + 0.5) * dLon;
+        return new double[]{latC, lonC};
     }
 }

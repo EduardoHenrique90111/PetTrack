@@ -60,8 +60,27 @@ FARO_VISAO_URL=http://localhost:8001 mvn spring-boot:run
    com o animal, o aviso sai sempre. O tutor responde "é o meu", "talvez" ou "não é", e quem
    encontrou é avisado nos dois primeiros casos.
 
+As telas e os avisos mostram só o nível ("muito parecido" a partir de 0,75, "parecido" a partir
+de 0,62), nunca porcentagem: a nota não foi calibrada e semelhança não confirma que é o mesmo
+animal. "É o meu" encerra os dois casos como reencontrados. Cada vetor de aparência é gravado com
+o nome do modelo que o gerou; vetores de modelos diferentes não se comparam, e a nota é refeita sem
+a parte visual.
+
 Pesos e limiares ficam em `application.properties` (`faro.match.*`). São **suposições iniciais**,
 copiadas do protótipo em Python, e devem ser calibrados com pares reais.
+
+## Privacidade
+
+- **Fotos.** Toda foto é endireitada pela orientação do celular e regravada como JPEG sem
+  metadados: o GPS, o aparelho e a data não chegam a quem baixa a foto. O GPS original é lido antes,
+  só para preencher o local do cadastro. Fotos com mais de 40 megapixels são recusadas
+  (`faro.fotos.max-pixels`). Fotos antigas (`.img`) são limpas na hora de serem publicadas.
+- **Local.** O ponto do pet perdido e o de quem "está com ele" aparecem como o centro de uma célula
+  fixa de cerca de 500 m (`Geo.centroDaCelula`, `LocalPublico`); a distância mostrada é medida entre
+  esses pontos, em passos de 0,1 km. Avistamentos na rua e abrigos ficam no ponto exato.
+- **Contato.** Nunca sai na API pública.
+- **Ainda falta:** login. Hoje qualquer pessoa pode encerrar um caso, responder um match ou ler os
+  avisos de um contato; isso entra na Fase 3 (login por código enviado ao e-mail).
 
 ## API
 
@@ -69,11 +88,11 @@ copiadas do protótipo em Python, e devem ser calibrados com pares reais.
 | --- | --- | --- |
 | POST | `/api/relatos` (multipart) | Cadastra pet perdido (`tipo=PERDIDO`) ou animal encontrado (`tipo=ENCONTRADO`) e devolve os matches |
 | GET | `/api/relatos?tipo=` | Relatos ativos recentes |
-| GET | `/api/relatos/{id}` | Um relato (sem contato; local do pet perdido deslocado em até 300 m) |
+| GET | `/api/relatos/{id}` | Um relato (sem contato; local privado trocado pelo centro de uma célula de 500 m) |
 | GET | `/api/relatos/{id}/foto` | Foto do relato |
 | GET | `/api/relatos/{id}/matches` | Matches de um relato |
 | POST | `/api/relatos/{id}/encerrar` | `{"reencontrado": true}` |
-| GET | `/api/matches/{id}` | Um match |
+| GET | `/api/matches/{id}` | Um match, com `nivel` (`MUITO_PARECIDO`, `PARECIDO`, `POSSIVEL`) e distância entre os pontos públicos |
 | POST | `/api/matches/{id}/resposta` | `{"resposta": "E_MEU" \| "TALVEZ" \| "NAO_E"}` |
 | GET | `/api/notificacoes?contato=` | Avisos de um contato |
 | POST | `/api/relatos/metadados-foto` (multipart) | Lê o GPS e a hora gravados na foto |

@@ -41,15 +41,24 @@ public class MotorMatch {
             double d = Geo.haversineKm(consulta.latitude(), consulta.longitude(), c.latitude(), c.longitude());
             if (d > raio) continue;
 
-            double cos = Embedder.cosseno(consulta.embedding(), c.embedding());
-            double visual = limitar((cos - pisoVisual) / (1 - pisoVisual));
             double cor = CaracteristicasPelagem.similaridadeCor(consulta.assinaturaCor(), c.assinaturaCor());
             double atributos = notaAtributos(consulta, c);
             double proximidade = Geo.notaProximidade(d, raio);
             double tempo = notaTempo(perdido, encontrado);
-
-            double score = cfg.pesoVisual() * visual + cfg.pesoCor() * cor + cfg.pesoAtributos() * atributos
+            double outras = cfg.pesoCor() * cor + cfg.pesoAtributos() * atributos
                     + cfg.pesoProximidade() * proximidade + cfg.pesoTempo() * tempo;
+
+            double visual, score;
+            if (consulta.aparenciaComparavelCom(c)) {
+                double cos = Embedder.cosseno(consulta.embedding(), c.embedding());
+                visual = limitar((cos - pisoVisual) / (1 - pisoVisual));
+                score = cfg.pesoVisual() * visual + outras;
+            } else {
+                // Vetores de modelos diferentes não dizem nada um do outro: a aparência fica de fora
+                // e as outras notas são reescaladas, em vez de contar como zero.
+                visual = 0;
+                score = outras / (1 - cfg.pesoVisual());
+            }
             if (score < cfg.limiarLista()) continue;
 
             out.add(new ResultadoMatch(c, arred(score), arred(d), arred(visual), arred(cor), arred(atributos),

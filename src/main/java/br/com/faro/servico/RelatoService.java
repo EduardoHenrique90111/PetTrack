@@ -4,6 +4,7 @@ import br.com.faro.dominio.*;
 import br.com.faro.imagem.CaracteristicasPelagem;
 import br.com.faro.imagem.Embedder;
 import br.com.faro.imagem.ExtratorCaracteristicas;
+import br.com.faro.imagem.VetorAparencia;
 import br.com.faro.match.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,7 +64,9 @@ public class RelatoService {
         r.setCoresPrincipais(String.join(",", car.coresPrincipais()));
         r.setPadrao(car.padrao());
         r.setAssinaturaCor(car.assinaturaCor());
-        r.setEmbedding(embedder.gerar(foto.imagem()));
+        VetorAparencia vetor = embedder.gerarComModelo(foto.imagem());
+        r.setEmbedding(vetor.valores());
+        r.setModeloEmbedding(vetor.modelo());
         r = relatos.save(r);
 
         return new Cadastro(r, procurarMatches(r));
@@ -134,6 +137,11 @@ public class RelatoService {
             case NAO_E -> StatusMatch.DESCARTADO;
         });
         m.setRespondidoEm(Instant.now());
+        if (resposta == Resposta.E_MEU) {
+            // Reencontro: os dois casos saem do mapa e param de gerar matches.
+            m.getPerdido().setStatus(StatusRelato.REENCONTRADO);
+            m.getEncontrado().setStatus(StatusRelato.REENCONTRADO);
+        }
         if (resposta != Resposta.NAO_E) notificacoes.avisarLocalizador(m);
         return m;
     }

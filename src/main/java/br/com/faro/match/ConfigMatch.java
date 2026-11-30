@@ -15,11 +15,12 @@ public record ConfigMatch(
         double pesoTempo,
         double limiarLista,
         double limiarAviso,
+        double limiarMuitoParecido,
         double raioPadraoKm,
         int janelaDias,
         int maxResultados) {
 
     public static ConfigMatch padrao() {
-        return new ConfigMatch(0.40, 0.25, 0.15, 0.15, 0.05, 0.45, 0.62, 10.0, 60, 10);
+        return new ConfigMatch(0.40, 0.25, 0.15, 0.15, 0.05, 0.45, 0.62, 0.75, 10.0, 60, 10);
     }
 }

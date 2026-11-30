@@ -2,6 +2,7 @@ package br.com.faro.web;
 
 import br.com.faro.dominio.*;
 import br.com.faro.imagem.MetadadosFoto;
+import br.com.faro.match.ConfigMatch;
 import br.com.faro.servico.NovoRelato;
 import br.com.faro.servico.RelatoService;
 import org.springframework.http.CacheControl;
@@ -21,10 +22,12 @@ public class RelatoController {
 
     private final RelatoService servico;
     private final MetadadosFoto metadados;
+    private final ConfigMatch cfg;
 
-    public RelatoController(RelatoService servico, MetadadosFoto metadados) {
+    public RelatoController(RelatoService servico, MetadadosFoto metadados, ConfigMatch cfg) {
         this.servico = servico;
         this.metadados = metadados;
+        this.cfg = cfg;
     }
 
     public record CadastroResposta(RelatoPublico relato, List<MatchDto> matches) {}
@@ -62,7 +65,7 @@ public class RelatoController {
         validar(latitude, longitude, raioKm, contato);
         var cad = servico.cadastrar(new NovoRelato(tipo, especie, porte, situacao, nomePet, descricao,
                 contato.trim(), latitude, longitude, raioKm, vistoEm, bytes));
-        return new CadastroResposta(RelatoPublico.de(cad.relato()), cad.matches().stream().map(MatchDto::de).toList());
+        return new CadastroResposta(RelatoPublico.de(cad.relato()), cad.matches().stream().map(m -> MatchDto.de(m, cfg)).toList());
     }
 
     @GetMapping
@@ -77,7 +80,7 @@ public class RelatoController {
 
     @GetMapping("/{id}/matches")
     public List<MatchDto> matches(@PathVariable Long id) {
-        return servico.matchesDe(id).stream().map(MatchDto::de).toList();
+        return servico.matchesDe(id).stream().map(m -> MatchDto.de(m, cfg)).toList();
     }
 
     @GetMapping("/{id}/foto")

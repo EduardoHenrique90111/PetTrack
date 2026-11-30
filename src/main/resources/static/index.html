@@ -103,7 +103,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const pct = v => Math.round(v * 100) + '%';
+const primeiraMaiuscula = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const CENTRO_PADRAO = [-23.5505, -46.6333];   // SUPOSIÇÃO: São Paulo até o usuário marcar o ponto
@@ -202,8 +202,8 @@ function mostrarResultado({relato, matches}) {
 function cartaoMatch(m) {
   return `<div class="cartao match" id="m${m.id}">
     <img src="${m.perdido.fotoUrl}" alt="Pet perdido"><img src="${m.encontrado.fotoUrl}" alt="Animal encontrado">
-    <div class="info"><b>Semelhança ${pct(m.score)}</b> · ${m.distanciaKm.toLocaleString('pt-BR', {maximumFractionDigits:1})} km<div class="barra"><i style="width:${pct(m.score)}"></i></div>
-    <p>Visual ${pct(m.notas.visual)} · Cor ${pct(m.notas.cor)} · Atributos ${pct(m.notas.atributos)}</p>
+    <div class="info"><b>${esc(primeiraMaiuscula(m.nivelTexto))}</b> · cerca de ${m.distanciaKm.toLocaleString('pt-BR', {maximumFractionDigits:1})} km
+    <p>Semelhança não confirma que é o mesmo animal: compare as fotos. Só o tutor confirma.</p>
     <p>${esc(m.perdido.nomePet || 'Pet')} · ${esc(m.encontrado.cores.join(', '))} · status ${m.status}</p>
     <div class="acoes"><button class="encontrei" onclick="responder(${m.id},'E_MEU')">É o meu pet</button>
     <button class="neutro" onclick="responder(${m.id},'TALVEZ')">Talvez</button><button class="neutro" onclick="responder(${m.id},'NAO_E')">Não é</button></div></div>

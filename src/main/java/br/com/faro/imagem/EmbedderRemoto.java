@@ -39,6 +39,21 @@ public class EmbedderRemoto implements Embedder {
 
     @Override
     public double[] gerar(BufferedImage imagem) {
+        return gerarComModelo(imagem).valores();
+    }
+
+    /** Modelo informado pelo serviço; "remoto" se ele não disser. */
+    @Override
+    public String modelo() {
+        return "remoto";
+    }
+
+    /**
+     * Pede o vetor ao serviço. Se ele cair, usa o embedder local e devolve o nome do modelo local,
+     * para o vetor não ser comparado com vetores do serviço.
+     */
+    @Override
+    public VetorAparencia gerarComModelo(BufferedImage imagem) {
         try {
             ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
             BufferedImage rgb = new BufferedImage(imagem.getWidth(), imagem.getHeight(), BufferedImage.TYPE_INT_RGB);
@@ -51,7 +66,8 @@ public class EmbedderRemoto implements Embedder {
                     .build();
             HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() != 200) throw new IllegalStateException("HTTP " + resp.statusCode());
-            JsonNode vetor = json.readTree(resp.body()).get("vetor");
+            JsonNode corpo = json.readTree(resp.body());
+            JsonNode vetor = corpo.get("vetor");
             double[] v = new double[vetor.size()];
             double norma = 0;
             for (int i = 0; i < v.length; i++) {
@@ -60,11 +76,12 @@ public class EmbedderRemoto implements Embedder {
             }
             norma = Math.sqrt(norma);
             for (int i = 0; i < v.length; i++) v[i] /= norma;
-            return v;
+            String modelo = corpo.hasNonNull("modelo") ? corpo.get("modelo").asText() : modelo();
+            return new VetorAparencia(modelo, v);
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             log.warn("Serviço de visão indisponível ({}); usando o embedder local de cores", e.getMessage());
-            return reserva.gerar(imagem);
+            return reserva.gerarComModelo(imagem);
         }
     }
 

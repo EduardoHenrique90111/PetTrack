@@ -73,6 +73,10 @@ public class Relato {
     @Column(length = 8000)
     private double[] embedding;
 
+    /** Modelo que gerou o {@link #embedding} (ex.: "cores-v1"). Só vetores do mesmo modelo se comparam. */
+    @Column(length = 100)
+    private String modeloEmbedding;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public TipoRelato getTipo() { return tipo; }
@@ -111,4 +115,8 @@ public class Relato {
     public void setAssinaturaCor(double[] assinaturaCor) { this.assinaturaCor = assinaturaCor; }
     public double[] getEmbedding() { return embedding; }
     public void setEmbedding(double[] embedding) { this.embedding = embedding; }
+
+    public String getModeloEmbedding() { return modeloEmbedding; }
+
+    public void setModeloEmbedding(String modeloEmbedding) { this.modeloEmbedding = modeloEmbedding; }
 }
