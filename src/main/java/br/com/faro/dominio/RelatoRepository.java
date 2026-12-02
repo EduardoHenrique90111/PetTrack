@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 
 public interface RelatoRepository extends JpaRepository<Relato, Long> {
@@ -20,4 +21,10 @@ public interface RelatoRepository extends JpaRepository<Relato, Long> {
     List<Relato> findTop50ByStatusOrderByCriadoEmDesc(StatusRelato status);
 
     List<Relato> findTop50ByTipoAndStatusOrderByCriadoEmDesc(TipoRelato tipo, StatusRelato status);
+
+    long countByStatus(StatusRelato status);
+
+    long countByTipoAndStatus(TipoRelato tipo, StatusRelato status);
+
+    long countByCriadoEmAfter(Instant desde);
 }
