@@ -11,6 +11,17 @@ Este repositório tem:
 - o app Android em Java, na pasta [`android/`](android/README.md);
 - o serviço de visão computacional (OpenCLIP), na pasta [`visao/`](visao/servico.py).
 
+## Interface do PetTrack
+
+A página em `src/main/resources/static` é um app web responsivo (celular e computador, instalável
+pelo navegador) com as telas: entrar, início, mapa de alertas, reconhecimento por foto, registrar
+relato (perdido, encontrado ou avistamento), perfil do animal, cadastro de pet, meu painel,
+conquistas e moderação. Capturas em [`docs/telas/`](docs/telas).
+
+Partes que ainda não têm servidor e aparecem marcadas como **Prévia** na tela: login por código no
+e-mail (qualquer código de 6 dígitos entra), cadastro de pets e pontos de conquistas (salvos só no
+aparelho), ranking do bairro, mensagens diretas e fila de denúncias.
+
 ## Como rodar
 
 Precisa só do Java 21. O `mvnw` baixa o Maven sozinho na primeira vez.

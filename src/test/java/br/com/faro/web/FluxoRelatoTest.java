@@ -82,6 +82,11 @@ class FluxoRelatoTest {
         mvc.perform(get("/api/relatos/" + idPerdido)).andExpect(jsonPath("$.status").value("REENCONTRADO"));
         mvc.perform(get("/api/relatos/" + achado.at("/relato/id").asLong())).andExpect(jsonPath("$.status").value("REENCONTRADO"));
 
+        mvc.perform(get("/api/estatisticas"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reencontros").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)))
+                .andExpect(jsonPath("$.alertasUltimas24h").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
+
         mvc.perform(post("/api/relatos/" + idPerdido + "/encerrar").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reencontrado\":true}"))
                 .andExpect(jsonPath("$.status").value("REENCONTRADO"));
