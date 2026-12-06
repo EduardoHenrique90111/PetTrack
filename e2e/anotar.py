@@ -25,7 +25,8 @@ def main():
                     erros += 1
         elif p.exists():
             linhas = p.read_text(errors="replace").splitlines()
-            erro_linhas = [l for l in linhas if l.startswith("[ERROR]") or "ERROR" in l[:40] or "Exception" in l]
+            erro_linhas = [l for l in linhas if l.startswith("[ERROR]") or "ERROR" in l[:40] or "Exception" in l
+                           or ": error:" in l or "What went wrong" in l or l.startswith("> ")]
             if erro_linhas and erros < 9:
                 for i in range(0, min(len(erro_linhas), 120), 30):
                     anotar(f"{p.name} ({i // 30 + 1})", erro_linhas[i:i + 30])

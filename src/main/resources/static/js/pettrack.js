@@ -10,6 +10,8 @@ const km = n => Number(n).toLocaleString('pt-BR', {maximumFractionDigits: 1});
 const idPublico = id => '#PT-' + String(id).padStart(4, '0');
 const iniciais = nome => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const pausa = ms => new Promise(ok => setTimeout(ok, ms));
+const preencher = (sel, conteudo) => { const el = $(sel); if (el) el.innerHTML = conteudo; return el; };
+const escrever = (sel, texto) => { const el = $(sel); if (el) el.textContent = texto; return el; };
 
 function haQuanto(data) {
   const s = (Date.now() - new Date(data).getTime()) / 1000;
@@ -166,7 +168,7 @@ function abrirPaleta(botao) {
 }
 
 /* ---------- estado da sessão ---------- */
-const estado = {usuario: undefined, progresso: null, contadores: {avisos: 0, mensagens: 0}};
+const estado = {usuario: undefined, progresso: null, contadores: {avisos: 0, mensagens: 0}, navegacao: 0};
 
 async function carregarSessao() {
   try {
@@ -250,12 +252,17 @@ const CENTRO = [-23.5505, -46.6333];
 const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 let mapasAbertos = [];
 let aoSairDaTela = [];
+const vivo = m => mapasAbertos.includes(m);
+if (window.L) {
+  const fimDoZoom = L.Map.prototype._onZoomTransitionEnd;
+  L.Map.include({_onZoomTransitionEnd() { if (this._mapPane) fimDoZoom.call(this); }});
+}
 
 function novoMapa(el, opcoes = {}) {
   const m = L.map(el, {scrollWheelZoom: false, attributionControl: true, ...opcoes}).setView(CENTRO, 12);
   L.tileLayer(TILES, {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(m);
   mapasAbertos.push(m);
-  setTimeout(() => m.invalidateSize(), 60);
+  setTimeout(() => { if (vivo(m)) m.invalidateSize(); }, 60);
   return m;
 }
 function marcador(r, rotulo) {
@@ -341,7 +348,7 @@ function moldura({secao, titulo = 'PetTrack', subtitulo = '', acao = '', logo = 
         <div class="marca"><b>${esc(titulo)}</b>${subtitulo ? `<small>${esc(subtitulo)}</small>` : ''}</div>
         <div class="acao">${acao}
           <button class="btn-icone" id="botao-tema" type="button" title="Mudar as cores" aria-label="Mudar as cores">${ico.paleta}</button>
-          ${u ? `<a class="btn-icone" href="#/painel" title="Notificações" aria-label="Notificações">${ico.sino}<span class="contador oculto" data-contador="avisos"></span></a>` : ''}
+          ${u ? `<a class="btn-icone so-largo" href="#/painel" title="Notificações" aria-label="Notificações">${ico.sino}<span class="contador oculto" data-contador="avisos"></span></a>` : ''}
           ${avatar}</div>
       </header>
       <main class="conteudo ${largo ? 'largo' : ''}" id="tela"></main>
@@ -361,8 +368,9 @@ const ROTAS = {};
 async function rotear() {
   aoSairDaTela.forEach(f => { try { f(); } catch (e) { } });
   aoSairDaTela = [];
-  mapasAbertos.forEach(m => m.remove());
+  const antigos = mapasAbertos;
   mapasAbertos = [];
+  antigos.forEach(m => { try { m.stop(); m.off(); m.remove(); } catch (e) { } });
   $('.paleta')?.remove();
   $('.fundo-dialogo')?.remove();
   if (estado.usuario === undefined) await carregarSessao();
@@ -375,11 +383,13 @@ async function rotear() {
     return;
   }
   const tela = ROTAS[nome] || ROTAS.inicio;
+  const id = ++estado.navegacao;
   window.scrollTo(0, 0);
   try {
-    await tela(args, params);
+    await tela(args, params, () => id === estado.navegacao);
   } catch (e) {
     console.error(e);
+    if (id !== estado.navegacao) return;
     if (e.status === 401 && !logado()) {
       guardado.gravar('pt.depoisDoLogin', location.hash);
       location.hash = '#/entrar';
@@ -433,8 +443,8 @@ ROTAS.entrar = async (args, params) => {
   };
 
   const desenhar = () => {
-    const titulo = etapa === 'codigo' ? 'Confirme que é você' : modo === 'entrar' ? 'Entrar na sua conta' : 'Criar sua conta';
-    const sub = etapa === 'codigo' ? 'Digite o código que chegou no seu e-mail.' : 'Acompanhe alertas, pets e correspondências por foto.';
+    const titulo = etapa === 'codigo' ? 'Confirme que é você' : etapa === 'perfil' ? 'Complete seu perfil' : modo === 'entrar' ? 'Entrar na sua conta' : 'Criar sua conta';
+    const sub = etapa === 'codigo' ? 'Digite o código que chegou no seu e-mail.' : etapa === 'perfil' ? 'Só falta um detalhe para começar.' : 'Acompanhe alertas, pets e correspondências por foto.';
     $('#raiz').innerHTML = `
     <div class="tela-login"><div class="caixa">
       <div class="topo-login">
@@ -531,7 +541,7 @@ ROTAS.entrar = async (args, params) => {
       }
     };
     api('/api/estatisticas').then(e => {
-      if (e.reencontros) $('#contador-login').textContent = `${num(e.reencontros)} ${e.reencontros === 1 ? 'reencontro realizado' : 'reencontros realizados'} com ajuda da comunidade PetTrack.`;
+      if (e.reencontros) escrever('#contador-login', `${num(e.reencontros)} ${e.reencontros === 1 ? 'reencontro realizado' : 'reencontros realizados'} com ajuda da comunidade PetTrack.`);
     }).catch(() => {});
   };
   desenhar();
@@ -555,12 +565,12 @@ ROTAS.confirmar = async (args, params) => {
   try {
     await concluirLogin(params.get('email') || '', params.get('codigo') || '', () => { location.hash = '#/entrar?etapa=perfil'; });
   } catch (e) {
-    $('#erro-confirmar').innerHTML = `${esc(e.message)}<br><a class="btn mini" href="#/entrar" style="margin-top:12px">Pedir um novo código</a>`;
+    preencher('#erro-confirmar', `${esc(e.message)}<br><a class="btn mini" href="#/entrar" style="margin-top:12px">Pedir um novo código</a>`);
   }
 };
 
 /* ---------- Início ---------- */
-ROTAS.inicio = async () => {
+ROTAS.inicio = async (args, params, ainda) => {
   const u = estado.usuario;
   const tela = moldura({secao: 'inicio', subtitulo: u ? `Olá, ${u.nome.split(' ')[0]}${u.bairro ? ' · ' + u.bairro : ''}` : 'Reencontro de cães e gatos', largo: true});
   tela.innerHTML = `
@@ -591,10 +601,11 @@ ROTAS.inicio = async () => {
 
   const mapa = novoMapa('mapa-inicio', {dragging: false, zoomControl: false, doubleClickZoom: false, touchZoom: false});
   api('/api/estatisticas').then(e => {
-    $('#n-reencontros').textContent = num(e.reencontros);
-    $('#n-alertas').textContent = num(e.alertasUltimas24h);
+    escrever('#n-reencontros', num(e.reencontros));
+    escrever('#n-alertas', num(e.alertasUltimas24h));
   }).catch(() => {});
   const relatos = await api('/api/relatos');
+  if (!ainda()) return;
   relatos.slice(0, 30).forEach(r => marcador(r).addTo(mapa).on('click', () => location.hash = '#/animal/' + r.id));
   enquadrar(mapa, relatos.slice(0, 30).map(r => [r.latitude, r.longitude]));
   $('#ultimos').innerHTML = relatos.length
@@ -616,7 +627,7 @@ function itemRelato(r) {
 }
 
 /* ---------- Mapa interativo ---------- */
-ROTAS.mapa = async (args, params) => {
+ROTAS.mapa = async (args, params, ainda) => {
   const tela = moldura({secao: 'mapa', titulo: 'Mapa interativo', subtitulo: 'Alertas e avistamentos perto de você', acao: `<a class="btn pilula" href="#/relatar">+ Marcar ocorrência</a>`, largo: true});
   tela.innerHTML = `
     <section class="cartao form c12" style="gap:10px">
@@ -640,6 +651,7 @@ ROTAS.mapa = async (args, params) => {
 
   const mapa = novoMapa('mapa-alertas', {scrollWheelZoom: true});
   const porId = new Map((await api('/api/relatos')).map(r => [r.id, r]));
+  if (!ainda()) return;
   const camada = L.layerGroup().addTo(mapa);
   let primeiraVez = true;
 
@@ -671,9 +683,11 @@ ROTAS.mapa = async (args, params) => {
     }
   };
   const carregarArea = adiar(async () => {
+    if (!vivo(mapa)) return;
     const b = mapa.getBounds();
     try {
       const lista = await api(`/api/relatos?latMin=${b.getSouth()}&latMax=${b.getNorth()}&lonMin=${b.getWest()}&lonMax=${b.getEast()}&limite=300`);
+      if (!vivo(mapa)) return;
       lista.forEach(r => porId.set(r.id, r));
       filtrar();
     } catch (e) { }
@@ -723,12 +737,13 @@ function cartaoSelecionado(r) {
 }
 
 /* ---------- Reconhecimento por foto ---------- */
-ROTAS.buscar = async (args) => {
+ROTAS.buscar = async (args, params, ainda) => {
   const tela = moldura({secao: 'buscar', titulo: 'Reconhecimento', subtitulo: 'Comparação por foto', acao: `<a class="btn pilula claro" href="#/relatar/encontrado">Nova foto</a>`, largo: true});
   let id = args[0] ? Number(args[0]) : null;
   if (!id && logado()) {
     const meus = await api('/api/relatos/meus').catch(() => []);
     id = meus.find(r => r.status === 'ATIVO')?.id || null;
+    if (!ainda()) return;
   }
   if (!id) {
     tela.innerHTML = `
@@ -740,13 +755,14 @@ ROTAS.buscar = async (args) => {
       </section>
       <section class="c12"><div class="cab"><h2>Ou compare um registro aberto</h2></div><div class="lista grade" id="abertos"><p class="carregando">Carregando…</p></div></section>`;
     const relatos = await api('/api/relatos');
-    $('#abertos').innerHTML = relatos.slice(0, 8).map(r => itemRelato({...r})).join('').replaceAll(/href="#\/(animal\/|mapa\?foco=)(\d+)"/g, 'href="#/buscar/$2"')
-      || '<p class="suave">Ainda não há registros.</p>';
+    preencher('#abertos', relatos.slice(0, 8).map(r => itemRelato({...r})).join('').replaceAll(/href="#\/(animal\/|mapa\?foco=)(\d+)"/g, 'href="#/buscar/$2"')
+      || '<p class="suave">Ainda não há registros.</p>');
     return;
   }
 
   const [relato, matches, conversas] = await Promise.all([
     api('/api/relatos/' + id), api(`/api/relatos/${id}/matches`), logado() ? api('/api/conversas').catch(() => []) : []]);
+  if (!ainda()) return;
   const conversaDoMatch = new Map(conversas.map(c => [c.matchId, c.id]));
   registrarComparacao(id);
   let filtro = '';
@@ -835,10 +851,11 @@ function cartaoMatch(m, base, conversaId) {
 }
 
 /* ---------- Registrar ocorrência ---------- */
-ROTAS.relatar = async (args, params) => {
+ROTAS.relatar = async (args, params, ainda) => {
   const tipoInicial = ['perdido', 'encontrado', 'avistamento'].includes(args[0]) ? args[0] : 'perdido';
   const tela = moldura({secao: 'relatar', titulo: 'Registrar ocorrência', largo: true});
   const pets = await api('/api/animais').catch(() => []);
+  if (!ainda()) return;
   const petInicial = pets.find(p => String(p.id) === params.get('pet'));
   const agora = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   let tipo = tipoInicial;
@@ -914,7 +931,7 @@ ROTAS.relatar = async (args, params) => {
 
   progresso().then(p => {
     if (!p) return;
-    $('#xp-relato').innerHTML = `${icoPeq(ico.trofeu)} Relatos rendem <b>+${p.pontos.RELATO} XP</b> e avistamentos <b>+${p.pontos.AVISTAMENTO} XP</b> nas suas conquistas.`;
+    preencher('#xp-relato', `${icoPeq(ico.trofeu)} Relatos rendem <b>+${p.pontos.RELATO} XP</b> e avistamentos <b>+${p.pontos.AVISTAMENTO} XP</b> nas suas conquistas.`);
   }).catch(() => {});
 
   const aplicarTipo = () => {
@@ -1012,9 +1029,10 @@ ROTAS.relatar = async (args, params) => {
 };
 
 /* ---------- Ficha pública de um relato ---------- */
-ROTAS.animal = async (args) => {
+ROTAS.animal = async (args, params, ainda) => {
   const tela = moldura({secao: 'mapa', titulo: 'Ficha do registro', subtitulo: 'Perfis de animais', largo: true});
   const r = await api('/api/relatos/' + Number(args[0]));
+  if (!ainda()) return;
   const c = classe(r);
   const pode = r.meu && r.status === 'ATIVO';
   tela.innerHTML = `
@@ -1140,7 +1158,7 @@ function ligarFormularioPet(form, aoSalvar) {
   };
 }
 
-ROTAS.pet = async (args) => {
+ROTAS.pet = async (args, params, ainda) => {
   const tela = moldura({secao: 'pet', titulo: 'Perfis de animais', subtitulo: 'Seus pets cadastrados', largo: true});
   const id = args[0];
   const cabecalho = (ativo) => `<div class="titulo-tela c12"><div><h1>Cadastro e perfil dos animais</h1><p>Mantenha a ficha do seu pet pronta: se ele sumir, o alerta sai em um toque.</p></div>
@@ -1149,6 +1167,7 @@ ROTAS.pet = async (args) => {
 
   if (!id) {
     const pets = await api('/api/animais');
+    if (!ainda()) return;
     tela.innerHTML = cabecalho('lista') + (pets.length ? `<div class="grade-pets c12">${pets.map(p => `
       <a class="cartao cartao-pet" href="#/pet/${p.id}">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
         <div class="topo-item" style="display:flex;justify-content:space-between;gap:6px;align-items:center"><b>${esc(p.nome)}</b>${p.perdido ? '<span class="selo vermelho">Perdido</span>' : '<span class="selo verde">Em casa</span>'}</div>
@@ -1173,6 +1192,7 @@ ROTAS.pet = async (args) => {
   }
 
   const p = await api('/api/animais/' + Number(id));
+  if (!ainda()) return;
   if (args[1] === 'editar') {
     tela.innerHTML = cabecalho('') + `
       <form class="cartao form c7" id="f-pet" novalidate><h2 style="font-size:17px">Editar ${esc(p.nome)}</h2>${formularioPet(p)}
@@ -1185,7 +1205,7 @@ ROTAS.pet = async (args) => {
     return;
   }
 
-  tela.innerHTML = cabecalho('') + `
+  tela.innerHTML = cabecalho('lista') + `
     <section class="cartao c6">${p.fotoUrl ? `<img class="foto-grande" src="${p.fotoUrl}" alt="Foto de ${esc(p.nome)}">` : `<div class="foto-grande sem-foto">${ico.pata}</div>`}</section>
     <section class="cartao c6">
       <div class="cab" style="align-items:flex-start;margin-bottom:0"><div><h2 style="font-size:20px">${esc(p.nome)}</h2>
@@ -1232,7 +1252,7 @@ function linkDoAviso(n) {
   return null;
 }
 
-ROTAS.painel = async () => {
+ROTAS.painel = async (args, params, ainda) => {
   const u = estado.usuario;
   const tela = moldura({secao: 'painel', titulo: 'Meu painel', subtitulo: u.nome,
     acao: u.moderador ? `<a class="btn pilula claro" href="#/admin">${icoPeq(ico.escudo)} Moderação</a>` : '', largo: true});
@@ -1274,7 +1294,7 @@ ROTAS.painel = async () => {
 
   const carregarAvisos = async () => {
     const lista = await api('/api/notificacoes');
-    $('#avisos').innerHTML = lista.length ? lista.slice(0, 6).map(n => {
+    preencher('#avisos', lista.length ? lista.slice(0, 6).map(n => {
       const link = linkDoAviso(n);
       return `<div class="aviso-item ${n.matchId ? 'match' : ''} ${n.lida ? 'lido' : ''}">
         <b>${n.conversaId ? ico.mensagem + ' Mensagem' : n.matchId ? ico.faisca + ' Possível correspondência' : ico.sino + ' Aviso'}${n.lida ? '' : '<span class="ponto" title="Não lida"></span>'}</b>
@@ -1282,31 +1302,32 @@ ROTAS.painel = async () => {
         <span class="suave">${haQuanto(n.enviadaEm)}</span>
         ${link ? `<a href="${link}">${n.conversaId ? 'Abrir conversa' : n.matchId ? 'Comparar fotos agora' : 'Ver registro'}</a>` : ''}
       </div>`;
-    }).join('') : `<p class="suave pequeno">Nenhum aviso ainda. Quando surgir um animal parecido com o seu, ele aparece aqui e no seu e-mail.</p>`;
+    }).join('') : `<p class="suave pequeno">Nenhum aviso ainda. Quando surgir um animal parecido com o seu, ele aparece aqui e no seu e-mail.</p>`);
   };
-  carregarAvisos().catch(e => $('#avisos').innerHTML = `<p class="erro">${esc(e.message)}</p>`);
+  carregarAvisos().catch(e => preencher('#avisos', `<p class="erro">${esc(e.message)}</p>`));
   $('#ler-todas').onclick = async () => {
     await api('/api/notificacoes/lidas', {method: 'POST'}).catch(() => {});
     await carregarAvisos().catch(() => {});
     atualizarContadores();
   };
 
-  progresso().then(p => { $('#resumo-xp').textContent = `Nível ${p.nivel.nivel} · ${p.nivel.titulo} · ${num(p.nivel.xp)} XP`; }).catch(() => {});
+  progresso().then(p => { escrever('#resumo-xp', `Nível ${p.nivel.nivel} · ${p.nivel.titulo} · ${num(p.nivel.xp)} XP`); }).catch(() => {});
 
   api('/api/conversas').then(lista => {
-    $('#conversas-resumo').innerHTML = lista.length ? lista.slice(0, 3).map(itemConversa).join('')
-      : `<p class="suave pequeno">Quando um tutor confirmar que um animal que você registrou pode ser o pet dele, vocês conversam por aqui, sem expor telefone ou e-mail.</p>`;
+    preencher('#conversas-resumo', lista.length ? lista.slice(0, 3).map(itemConversa).join('')
+      : `<p class="suave pequeno">Quando um tutor confirmar que um animal que você registrou pode ser o pet dele, vocês conversam por aqui, sem expor telefone ou e-mail.</p>`);
   }).catch(() => {});
 
   api('/api/animais').then(pets => {
-    $('#meus-pets').innerHTML = pets.length ? pets.slice(0, 4).map(p => `
+    preencher('#meus-pets', pets.length ? pets.slice(0, 4).map(p => `
       <div class="item">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
         <div><div class="topo-item"><b>${esc(p.nome)}</b>${p.perdido ? '<span class="selo vermelho">Perdido</span>' : ''}</div>
           <p class="meta">${esc([p.raca || ESPECIE[p.especie], p.idade].filter(Boolean).join(' · '))}</p><a href="#/pet/${p.id}">Ver perfil</a></div></div>`).join('')
-      : `<p class="suave pequeno">Cadastre seus pets para avisar mais rápido se um deles sumir.</p>`;
+      : `<p class="suave pequeno">Cadastre seus pets para avisar mais rápido se um deles sumir.</p>`);
   }).catch(() => {});
 
   const relatos = await api('/api/relatos/meus');
+  if (!ainda()) return;
   $('#ocorrencias').innerHTML = relatos.length ? relatos.slice(0, 8).map(r => {
     const c = classe(r);
     const titulo = {perdido: 'Desaparecimento', encontrado: 'Animal encontrado', avistado: 'Avistamento'}[c];
@@ -1329,10 +1350,11 @@ function itemConversa(c) {
   </a>`;
 }
 
-ROTAS.conversas = async (args) => {
+ROTAS.conversas = async (args, params, ainda) => {
   const tela = moldura({secao: 'conversas', titulo: 'Mensagens', subtitulo: 'Conversas protegidas entre tutor e quem encontrou', largo: true});
   if (!args[0]) {
     const lista = await api('/api/conversas');
+    if (!ainda()) return;
     tela.innerHTML = `<div class="titulo-tela c12"><div><h1>Mensagens diretas</h1><p>Seu telefone e seu e-mail nunca aparecem. Combine o reencontro em local público e movimentado.</p></div></div>
       <section class="cartao c12">${lista.length ? `<div class="lista">${lista.map(itemConversa).join('')}</div>`
         : `<div class="vazio">${ico.mensagem.replace('<svg', '<svg width="36" height="36"')}<b style="color:var(--texto)">Nenhuma conversa ainda</b>
@@ -1341,6 +1363,7 @@ ROTAS.conversas = async (args) => {
   }
   const id = Number(args[0]);
   let detalhe = await api('/api/conversas/' + id);
+  if (!ainda()) return;
   const c = detalhe.conversa;
   tela.innerHTML = `
     <section class="cartao chat c8">
@@ -1356,7 +1379,7 @@ ROTAS.conversas = async (args) => {
         <div class="lista pequeno"><p>Combine o reencontro em local público e movimentado, de dia.</p><p>Peça fotos antigas ou detalhes que só o tutor conhece.</p><p>Nunca pague para ter o animal de volta. Se alguém pedir dinheiro, denuncie.</p></div></section>
       <a class="btn branco" href="#/buscar" id="ver-comparacao">Ver as fotos comparadas</a>
     </div>`;
-  api('/api/matches/' + c.matchId).then(m => { $('#ver-comparacao').href = '#/buscar/' + (c.souTutor ? m.perdido.id : m.encontrado.id); }).catch(() => {});
+  api('/api/matches/' + c.matchId).then(m => { const a = $('#ver-comparacao'); if (a) a.href = '#/buscar/' + (c.souTutor ? m.perdido.id : m.encontrado.id); }).catch(() => {});
   let assinatura = '';
   const desenhar = () => {
     const nova = detalhe.mensagens.map(m => m.id).join(',');
@@ -1391,9 +1414,10 @@ ROTAS.conversas = async (args) => {
 };
 
 /* ---------- Conquistas ---------- */
-ROTAS.conquistas = async () => {
+ROTAS.conquistas = async (args, params, ainda) => {
   const u = estado.usuario;
   const [p, ranking] = await Promise.all([progresso(true), api('/api/conquistas/ranking')]);
+  if (!ainda()) return;
   const n = p.nivel;
   const pct = Math.min(100, Math.round(100 * (n.xp - n.inicioNivel) / Math.max(1, n.proximoNivel - n.inicioNivel)));
   const ganhas = p.medalhas.filter(m => m.conquistada).length;
@@ -1453,13 +1477,14 @@ ROTAS.admin = async () => {
     <section class="cartao c12"><div class="cab"><h2>Organização de ocorrências</h2><span class="suave pequeno">Mais recentes</span></div><div class="rolagem" id="recentes"><p class="carregando">Carregando…</p></div></section>`;
 
   const carregarResumo = () => api('/api/moderacao/resumo').then(r => {
-    $('#m-usuarios').textContent = `${num(r.usuarios)} (${num(r.usuariosAtivos30d)})`;
-    $('#m-abertos').textContent = num(r.casosAbertos);
-    $('#m-reencontros').textContent = num(r.reencontros);
-    $('#m-denuncias').textContent = num(r.denunciasPendentes);
+    escrever('#m-usuarios', `${num(r.usuarios)} (${num(r.usuariosAtivos30d)})`);
+    escrever('#m-abertos', num(r.casosAbertos));
+    escrever('#m-reencontros', num(r.reencontros));
+    escrever('#m-denuncias', num(r.denunciasPendentes));
   }).catch(() => {});
   const carregarFila = async () => {
     const fila = await api('/api/moderacao/denuncias');
+    if (!$('#fila')) return;
     $('#fila').innerHTML = fila.length ? fila.map(i => `
       <div class="ocorrencia" data-id="${i.relato.id}">
         <div class="topo-item"><span><span class="selo ambar">Em análise</span> <b>Registro ${idPublico(i.relato.id)}</b> · ${esc(nomeDe(i.relato))}</span>
@@ -1475,6 +1500,7 @@ ROTAS.admin = async () => {
   };
   const carregarOcorrencias = async () => {
     const lista = await api('/api/moderacao/ocorrencias?limite=20');
+    if (!$('#recentes')) return;
     $('#recentes').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Animal / Tipo</th><th>Responsável</th><th>Região</th><th>Registrado</th><th>Status</th></tr></thead><tbody>
       ${lista.map(o => `<tr><td><a href="#/animal/${o.relato.id}">${esc(nomeDe(o.relato))}</a> <span class="suave">(${ROTULO[classe(o.relato)]})</span></td>
         <td>${esc(o.responsavel)}</td><td>${esc(o.regiao)}</td><td>${haQuanto(o.relato.vistoEm)}</td><td>${o.relato.status === 'ATIVO' ? '<span class="selo ambar">Aberta</span>' : seloRelato(o.relato)}</td></tr>`).join('')}

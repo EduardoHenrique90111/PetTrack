@@ -41,9 +41,8 @@ public class VerificadorAvisosJob extends JobService {
     }
 
     static void verificar(Context c) throws Exception {
-        String contato = Preferencias.contato(c);
-        if (contato.isEmpty()) return;
-        JSONArray avisos = new JSONArray(new ApiCliente(c).get("/api/notificacoes?contato=" + ApiCliente.codificar(contato)));
+        if (!Preferencias.conectado(c)) return;
+        JSONArray avisos = new JSONArray(new ApiCliente(c).get("/api/notificacoes"));
         long ultimo = Preferencias.ultimoAvisoVisto(c), maior = ultimo;
         for (int i = 0; i < avisos.length(); i++) {
             JSONObject a = avisos.getJSONObject(i);

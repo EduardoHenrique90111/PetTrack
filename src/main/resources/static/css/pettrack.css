@@ -110,10 +110,12 @@ p { margin: 0; }
   background: var(--primaria); color: var(--sobre-primaria); display: grid; place-items: center;
 }
 .logo svg { width: 20px; height: 20px; }
-.topo .marca { line-height: 1.15; min-width: 0; }
-.topo .marca b { font-size: 15px; display: block; }
+.topo .marca { line-height: 1.15; min-width: 0; flex: 1 1 auto; }
+.topo .marca b { font-size: 15px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topo .marca small { color: var(--suave); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-.topo .acao { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.topo .acao { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.so-largo { display: none !important; }
+@media (max-width: 420px) { .topo .acao .btn.pilula { padding: 7px 10px; } .topo .marca small { display: none; } }
 .avatar {
   width: 32px; height: 32px; border-radius: 50%; flex: none;
   background: var(--primaria-clara); color: var(--primaria-texto); font-weight: 700; font-size: 13px;
@@ -484,6 +486,7 @@ input[type=checkbox] { width: auto; accent-color: var(--primaria); }
   .nav .cartao-usuario b { font-size: 12.5px; display: block; }
   .nav .cartao-usuario small { font-size: 11px; color: var(--suave); }
   .topo { grid-column: 2; }
+  .so-largo { display: grid !important; }
   .topo .logo { display: none; }
   .topo .marca small { font-size: 13px; }
   .conteudo { grid-column: 2; max-width: 1140px; padding: 24px 32px 48px; }

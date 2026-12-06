@@ -28,6 +28,18 @@ public final class Preferencias {
         sp(c).edit().putString("contato", contato.trim()).apply();
     }
 
+    public static String token(Context c) {
+        return sp(c).getString("token", "");
+    }
+
+    public static void salvarToken(Context c, String token) {
+        sp(c).edit().putString("token", token == null ? "" : token).apply();
+    }
+
+    public static boolean conectado(Context c) {
+        return !token(c).isEmpty();
+    }
+
     public static long ultimoAvisoVisto(Context c) {
         return sp(c).getLong("ultimoAviso", 0);
     }

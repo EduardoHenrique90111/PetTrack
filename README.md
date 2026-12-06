@@ -18,9 +18,24 @@ pelo navegador) com as telas: entrar, início, mapa de alertas, reconhecimento p
 relato (perdido, encontrado ou avistamento), perfil do animal, cadastro de pet, meu painel,
 conquistas e moderação. Capturas em [`docs/telas/`](docs/telas).
 
-Partes que ainda não têm servidor e aparecem marcadas como **Prévia** na tela: login por código no
-e-mail (qualquer código de 6 dígitos entra), cadastro de pets e pontos de conquistas (salvos só no
-aparelho), ranking do bairro, mensagens diretas e fila de denúncias.
+Tudo funciona no servidor:
+
+- **Login sem senha por e-mail.** A pessoa digita o e-mail e recebe uma mensagem com um código de
+  6 dígitos e um botão "Confirmar que sou eu". O código vale 10 minutos, é guardado só como hash,
+  trava depois de 5 erros e pode ser reenviado a cada 60 s (no máximo 5 por hora). A sessão fica num
+  cookie `HttpOnly` por 30 dias; o app Android usa o mesmo login com `Authorization: Bearer`.
+- **Dono dos registros.** Só quem publicou encerra o relato, só o tutor responde "é o meu", e cada
+  pessoa só vê os próprios avisos.
+- **Perfis de animais** com foto e ficha guardados no servidor. "Perdi este pet" publica o alerta com
+  a foto e os dados da ficha.
+- **Avisos** no painel e também por e-mail (match novo, resposta do tutor, mensagem nova, remoção).
+- **Mensagens diretas** entre tutor e quem encontrou, abertas quando o tutor responde "é o meu" ou
+  "talvez". Telefone e e-mail nunca aparecem.
+- **Níveis, medalhas e ranking do bairro** calculados no servidor a partir do que a pessoa faz.
+- **Denúncias e moderação.** Qualquer conta denuncia um registro; moderadores mantêm ou removem, e
+  quem publicou é avisado.
+- **Mapa interativo** que busca os alertas da área visível, filtra e procura endereço.
+- **10 temas de cor** (6 claros e 4 escuros, incluindo alto contraste), salvos na conta.
 
 ## Como rodar
 
@@ -40,6 +55,37 @@ Testes:
 ```
 
 Por padrão usa um banco H2 em arquivo (`./dados`) e guarda as fotos em `./fotos`.
+
+### E-mail de confirmação (Gmail)
+
+Sem configuração o PetTrack roda em **modo de teste**: em vez de mandar o e-mail, ele escreve a
+mensagem (com o código) no terminal onde o servidor está rodando, e a tela de login avisa isso.
+Para mandar e-mails de verdade pelo Gmail:
+
+1. Na sua conta Google, ative a **verificação em duas etapas** (Conta Google > Segurança).
+2. Abra https://myaccount.google.com/apppasswords, crie uma **senha de app** chamada `PetTrack` e
+   copie as 16 letras. Ela não é a senha normal da conta.
+3. Copie `config/application.properties.exemplo` para `config/application.properties` (este arquivo
+   não vai para o Git) e preencha:
+
+   ```properties
+   spring.mail.username=seu.email@gmail.com
+   spring.mail.password=abcdefghijklmnop
+   ```
+
+4. Rode o servidor a partir da raiz do projeto (no IntelliJ, a pasta de trabalho padrão já é a raiz).
+   No começo do log deve aparecer `E-mail ligado: as mensagens saem de seu.email@gmail.com`.
+
+Também dá para usar variáveis de ambiente em vez do arquivo: `PETTRACK_EMAIL_USUARIO` e
+`PETTRACK_EMAIL_SENHA` (e `PETTRACK_EMAIL_HOST`/`PETTRACK_EMAIL_PORTA` para outro provedor SMTP).
+O link do e-mail aponta para `pettrack.url-publica` (padrão `http://localhost:8080`); se outras
+pessoas forem abrir o site, troque pelo endereço público (`PETTRACK_URL`).
+
+### Moderadores
+
+Quem pode abrir a tela de Administração fica em `pettrack.moderadores` (ou `PETTRACK_MODERADORES`),
+com e-mails separados por vírgula. Se a lista estiver vazia, a **primeira conta confirmada** vira
+moderadora, o que facilita testar no seu computador; em produção, preencha a lista.
 
 ### PostgreSQL
 
@@ -93,28 +139,51 @@ copiadas do protótipo em Python, e devem ser calibrados com pares reais.
 - **Local.** O ponto do pet perdido e o de quem "está com ele" aparecem como o centro de uma célula
   fixa de cerca de 500 m (`Geo.centroDaCelula`, `LocalPublico`); a distância mostrada é medida entre
   esses pontos, em passos de 0,1 km. Avistamentos na rua e abrigos ficam no ponto exato.
-- **Contato.** Nunca sai na API pública.
-- **Ainda falta:** login. Hoje qualquer pessoa pode encerrar um caso, responder um match ou ler os
-  avisos de um contato; isso entra na Fase 3 (login por código enviado ao e-mail).
+- **Contato.** Nunca sai na API pública. Quem encontrou e o tutor conversam pelo PetTrack.
+- **Contas.** O código de acesso e o token de sessão são guardados só como hash. A ficha dos pets é
+  particular (só o dono vê a foto e os dados até publicar um alerta).
 
 ## API
 
+Rotas marcadas com 🔒 exigem login (cookie `pt_sessao` ou `Authorization: Bearer <token>`).
+
 | Método | Caminho | O que faz |
 | --- | --- | --- |
-| POST | `/api/relatos` (multipart) | Cadastra pet perdido (`tipo=PERDIDO`) ou animal encontrado (`tipo=ENCONTRADO`) e devolve os matches |
-| GET | `/api/relatos?tipo=` | Relatos ativos recentes |
-| GET | `/api/relatos/{id}` | Um relato (sem contato; local privado trocado pelo centro de uma célula de 500 m) |
+| POST | `/api/auth/codigo` | `{"email", "nome"?, "bairro"?}`: manda o código de 6 dígitos por e-mail |
+| POST | `/api/auth/verificar` | `{"email", "codigo"}`: abre a sessão e devolve o usuário e o token |
+| GET | `/api/auth/sessao` | Quem está conectado (`usuario` nulo se ninguém) |
+| GET 🔒 | `/api/auth/eu` | O usuário conectado |
+| POST | `/api/auth/sair` | Fecha a sessão |
+| PUT 🔒 | `/api/usuarios/eu` | `{"nome", "bairro", "tema"}` |
+| POST 🔒 | `/api/relatos` (multipart) | Cadastra pet perdido (`tipo=PERDIDO`) ou animal encontrado (`tipo=ENCONTRADO`) e devolve os matches; aceita `animalId` para usar a ficha e a foto do pet |
+| GET | `/api/relatos?tipo=&latMin=&latMax=&lonMin=&lonMax=` | Relatos ativos (recentes ou da área do mapa) |
+| GET 🔒 | `/api/relatos/meus` | Relatos da conta |
+| GET | `/api/relatos/{id}` | Um relato (local privado trocado pelo centro de uma célula de 500 m; `meu` diz se é da conta) |
 | GET | `/api/relatos/{id}/foto` | Foto do relato |
 | GET | `/api/relatos/{id}/matches` | Matches de um relato |
-| POST | `/api/relatos/{id}/encerrar` | `{"reencontrado": true}` |
-| GET | `/api/matches/{id}` | Um match, com `nivel` (`MUITO_PARECIDO`, `PARECIDO`, `POSSIVEL`) e distância entre os pontos públicos |
-| POST | `/api/matches/{id}/resposta` | `{"resposta": "E_MEU" \| "TALVEZ" \| "NAO_E"}` |
-| GET | `/api/notificacoes?contato=` | Avisos de um contato |
+| POST 🔒 | `/api/relatos/{id}/encerrar` | `{"reencontrado": true}` (só quem publicou) |
+| POST 🔒 | `/api/relatos/{id}/denunciar` | `{"motivo": "VENDA", "detalhe"}` |
+| GET | `/api/matches/{id}` | Um match, com `nivel` e distância entre os pontos públicos |
+| POST 🔒 | `/api/matches/{id}/resposta` | `{"resposta": "E_MEU" \| "TALVEZ" \| "NAO_E"}` (só o tutor); abre a conversa |
+| GET 🔒 | `/api/notificacoes`, `/api/notificacoes/nao-lidas` | Avisos da conta |
+| POST 🔒 | `/api/notificacoes/lidas` | Marca todos como lidos |
+| GET/POST 🔒 | `/api/animais` | Pets da conta (multipart com `foto`, `nome`, `especie`, `raca`, `porte`…) |
+| GET/PUT/DELETE 🔒 | `/api/animais/{id}`, `/api/animais/{id}/foto` | Ficha, edição, remoção e foto do pet |
+| GET 🔒 | `/api/conquistas/eu`, `/api/conquistas/ranking` | Nível, medalhas, missões e ranking do bairro no mês |
+| POST 🔒 | `/api/conquistas/comparacao` | `{"relatoId"}`: pontos por comparar fotos (até 10 por dia) |
+| GET 🔒 | `/api/conversas`, `/api/conversas/{id}` | Conversas e mensagens |
+| POST 🔒 | `/api/conversas/{id}/mensagens` | `{"texto"}` |
+| GET 🔒 | `/api/moderacao/resumo`, `/denuncias`, `/ocorrencias` | Painel da moderação (só moderadores) |
+| POST 🔒 | `/api/moderacao/relatos/{id}/manter`, `/remover` | Decide as denúncias de um registro |
 | POST | `/api/relatos/metadados-foto` (multipart) | Lê o GPS e a hora gravados na foto |
 
-Campos do cadastro: `tipo`, `foto`, `contato` (obrigatórios), `latitude` e `longitude`
-(obrigatórios só se a foto não tiver GPS gravado) e `especie`, `porte`, `situacao`, `nomePet`,
-`descricao`, `raioKm`, `vistoEm` (opcionais).
+## Testes automáticos
+
+`./mvnw test` roda os testes no H2, incluindo login por código, permissões, pets, conversa,
+pontos, ranking e moderação (`ContaEPermissoesTest`). O GitHub Actions (`.github/workflows/ci.yml`)
+roda também os testes no PostgreSQL 16, compila o app Android e faz um teste de ponta a ponta num
+navegador de verdade (`e2e/fluxo.py`): duas pessoas criam conta pelo código do e-mail, cadastram pet,
+publicam, confirmam o reencontro, conversam e passam pela moderação.
 
 ## Quadro do projeto
 
@@ -130,6 +199,5 @@ Campos do cadastro: `tipo`, `foto`, `contato` (obrigatórios), `latitude` e `lon
 
 - Testar o serviço `visao/` com fotos reais e acrescentar o recorte do animal (YOLO + SAM).
 - PostGIS (`ST_DWithin`) e pgvector no lugar do pré-filtro por caixa.
-- Login por código (telefone ou e-mail): hoje `/api/notificacoes` não tem autenticação.
-- Envio real de push, e-mail e SMS/WhatsApp implementando `CanalNotificacao`.
-- Chat entre tutor e quem encontrou; push pelo Firebase no app Android.
+- Push pelo Firebase no app Android (hoje ele consulta os avisos a cada 15 minutos).
+- Telas de pets, conversas e conquistas também no app Android (hoje ele tem login, relato, matches e avisos).

@@ -30,7 +30,7 @@ public class AvisosActivity extends Activity {
 
         fundo.execute(() -> {
             try {
-                JSONArray avisos = new JSONArray(new ApiCliente(this).get("/api/notificacoes?contato=" + ApiCliente.codificar(contato)));
+                JSONArray avisos = new JSONArray(new ApiCliente(this).get("/api/notificacoes"));
                 runOnUiThread(() -> {
                     resumo.setText(avisos.length() == 0 ? "Nenhum aviso ainda." : avisos.length() + " aviso(s)");
                     for (int i = 0; i < avisos.length(); i++) {

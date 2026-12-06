@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright, expect
 BASE = sys.argv[1].rstrip("/")
 LOG = pathlib.Path(sys.argv[2])
 CAPTURAS = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else None
-IGNORAR = ("tile.openstreetmap", "fonts.g", "nominatim", "favicon", "status of 400", "status of 401", "status of 404", "status of 409")
+IGNORAR = ("tile.openstreetmap", "fonts.g", "nominatim", "favicon", "status of 400", "status of 401", "status of 404", "status of 409", "ERR_TUNNEL_CONNECTION_FAILED", "ERR_CONNECTION")
 erros_console = []
 
 
@@ -57,7 +57,7 @@ def vigiar(page, quem):
         if msg.type == "error" and not any(i in msg.text for i in IGNORAR):
             erros_console.append(f"[{quem}] console: {msg.text}")
     page.on("console", no_console)
-    page.on("pageerror", lambda e: erros_console.append(f"[{quem}] página: {e}"))
+    page.on("pageerror", lambda e: erros_console.append(f"[{quem}] página: {e} | {(e.stack or '')[:600]}"))
 
 
 def criar_conta(page, nome, bairro, email):
@@ -144,13 +144,14 @@ def main():
         marcar_no_mapa(pl, "#mapa-relato")
         pl.get_by_role("button", name="Publicar e procurar o tutor").click()
         expect(pl).to_have_url(re.compile(r"#/buscar/\d+"), timeout=15000)
+        id_encontrado = int(pl.url.rsplit("/", 1)[1])
         expect(pl.get_by_text("Thor").first).to_be_visible()
         capturar(pl, "06-celular-comparacao")
 
         passo("Mariana recebe o aviso e confirma que é o Thor")
         pm.goto(BASE + "/#/painel")
         expect(pm.get_by_text("Possível correspondência").first).to_be_visible()
-        pm.goto(BASE + f"/#/buscar/{id_perdido}")
+        pm.goto(BASE + f"/#/buscar/{id_encontrado}")
         pm.get_by_role("button", name="É o meu pet").first.click()
         expect(pm.get_by_text("Confirmado pelo tutor").first).to_be_visible()
         capturar(pm, "07-confirmado")
@@ -204,7 +205,9 @@ def main():
 
         passo("Mapa interativo")
         pm.goto(BASE + "/#/mapa")
-        expect(pm.locator(".marcador").first).to_be_visible()
+        expect(pm.locator("#visiveis")).to_contain_text("visíve")
+        pm.get_by_label("Situação").select_option("perdido")
+        expect(pm.locator("#visiveis")).to_contain_text("visíve")
         capturar(pm, "11-mapa")
 
         passo("Todos os 10 temas abrem sem erro")

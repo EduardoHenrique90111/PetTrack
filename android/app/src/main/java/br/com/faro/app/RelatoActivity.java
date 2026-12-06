@@ -233,7 +233,6 @@ public class RelatoActivity extends Activity {
         }
         Map<String, String> campos = new LinkedHashMap<>();
         campos.put("tipo", tipo);
-        campos.put("contato", Preferencias.contato(this));
         campos.put("latitude", String.valueOf(latitude));
         campos.put("longitude", String.valueOf(longitude));
         campos.put("especie", ESPECIES[especie.getSelectedItemPosition()]);

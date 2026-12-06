@@ -19,9 +19,11 @@ import java.util.UUID;
 
 public class ApiCliente {
     private final String base;
+    private final String token;
 
     public ApiCliente(Context c) {
         this.base = Preferencias.servidor(c);
+        this.token = Preferencias.token(c);
     }
 
     public String get(String caminho) throws IOException {
@@ -86,6 +88,7 @@ public class ApiCliente {
         con.setConnectTimeout(10_000);
         con.setReadTimeout(60_000);
         con.setRequestProperty("Accept", "application/json");
+        if (!token.isEmpty()) con.setRequestProperty("Authorization", "Bearer " + token);
         return con;
     }
 

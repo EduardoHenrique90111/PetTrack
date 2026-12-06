@@ -8,6 +8,15 @@
     <string name="meus_avisos">Meus avisos</string>
     <string name="servidor">Endereço do servidor</string>
     <string name="seu_contato">Seu contato (e-mail ou telefone)</string>
+    <string name="seu_email">Seu e-mail</string>
+    <string name="codigo">Código de 6 dígitos</string>
+    <string name="enviar_codigo">Enviar código por e-mail</string>
+    <string name="confirmar_codigo">Confirmar código</string>
+    <string name="sair">Sair da conta</string>
+    <string name="conectado_como">Conectado como %1$s</string>
+    <string name="codigo_enviado">Enviamos um código para %1$s</string>
+    <string name="login_explicacao">Sem senha: mandamos um código de 6 dígitos para o seu e-mail para confirmar que é você.</string>
+    <string name="entre_primeiro">Entre com o seu e-mail antes de continuar.</string>
     <string name="tirar_foto">Tirar foto</string>
     <string name="galeria">Escolher da galeria</string>
     <string name="usar_localizacao">Usar minha localização</string>

@@ -70,7 +70,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="32dp"
-            android:text="@string/seu_contato"
+            android:text="@string/seu_email"
             android:textColor="@color/suave" />
 
         <EditText
@@ -78,6 +78,28 @@
             style="@style/Campo"
             android:autofillHints="emailAddress"
             android:inputType="textEmailAddress" />
+
+        <EditText
+            android:id="@+id/campoCodigo"
+            style="@style/Campo"
+            android:hint="@string/codigo"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="6"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/botaoEntrar"
+            style="@style/Botao"
+            android:background="@drawable/botao_verde"
+            android:text="@string/enviar_codigo" />
+
+        <TextView
+            android:id="@+id/textoConta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/suave" />
 
         <TextView
             android:layout_width="wrap_content"
