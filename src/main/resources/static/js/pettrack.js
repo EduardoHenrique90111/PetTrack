@@ -8,6 +8,8 @@ const maiuscula = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 const num = n => Number(n || 0).toLocaleString('pt-BR');
 const km = n => Number(n).toLocaleString('pt-BR', {maximumFractionDigits: 1});
 const idPublico = id => '#PT-' + String(id).padStart(4, '0');
+const iniciais = nome => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+const pausa = ms => new Promise(ok => setTimeout(ok, ms));
 
 function haQuanto(data) {
   const s = (Date.now() - new Date(data).getTime()) / 1000;
@@ -17,6 +19,13 @@ function haQuanto(data) {
   if (s < 86400) return `há ${Math.floor(s / 3600)} h`;
   const d = Math.floor(s / 86400);
   return d === 1 ? 'há 1 dia' : `há ${d} dias`;
+}
+const dataHora = d => new Date(d).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+const hora = d => new Date(d).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+
+function adiar(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
 }
 
 const guardado = {
@@ -28,27 +37,47 @@ const guardado = {
   }
 };
 
-async function api(caminho, opcoes) {
-  const r = await fetch(caminho, opcoes);
+const MENSAGEM_STATUS = {
+  401: 'Entre na sua conta para continuar.',
+  403: 'Você não tem permissão para fazer isso.',
+  404: 'Não encontramos o que você procurou.',
+  413: 'A foto é grande demais.',
+  429: 'Muitas tentativas. Espere um pouco.',
+};
+
+async function api(caminho, opcoes = {}) {
+  let r;
+  try {
+    r = await fetch(caminho, {credentials: 'same-origin', ...opcoes});
+  } catch (e) {
+    throw new Error('Sem conexão com o servidor do PetTrack.');
+  }
   let corpo = null;
-  try { corpo = await r.json(); } catch (e) { }
-  if (!r.ok) throw new Error(corpo?.detail || 'Não foi possível falar com o servidor.');
+  if (r.status !== 204) { try { corpo = await r.json(); } catch (e) { } }
+  if (r.status === 401 && !caminho.startsWith('/api/auth/')) estado.usuario = null;
+  if (!r.ok) {
+    const e = new Error(corpo?.detail || MENSAGEM_STATUS[r.status] || 'Não foi possível falar com o servidor.');
+    e.status = r.status;
+    throw e;
+  }
   return corpo;
 }
+const json = (method, corpo) => ({method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo ?? {})});
 
 function aviso(texto) {
   $('.toast')?.remove();
   const t = document.createElement('div');
   t.className = 'toast';
+  t.setAttribute('role', 'status');
   t.textContent = texto;
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 3200);
+  setTimeout(() => t.remove(), 3600);
 }
 
 /* ---------- ícones ---------- */
-const I = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+const I = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 const ico = {
-  pata: `<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="6" cy="9.5" rx="2" ry="2.6"/><ellipse cx="10" cy="5.5" rx="2" ry="2.6"/><ellipse cx="14.5" cy="5.5" rx="2" ry="2.6"/><ellipse cx="18.5" cy="9.5" rx="2" ry="2.6"/><path d="M12 11c-3.2 0-6 3.6-6 6.2 0 1.8 1.4 2.8 3.1 2.8 1.2 0 1.9-.6 2.9-.6s1.7.6 2.9.6c1.7 0 3.1-1 3.1-2.8C18 14.6 15.2 11 12 11z"/></svg>`,
+  pata: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="6" cy="9.5" rx="2" ry="2.6"/><ellipse cx="10" cy="5.5" rx="2" ry="2.6"/><ellipse cx="14.5" cy="5.5" rx="2" ry="2.6"/><ellipse cx="18.5" cy="9.5" rx="2" ry="2.6"/><path d="M12 11c-3.2 0-6 3.6-6 6.2 0 1.8 1.4 2.8 3.1 2.8 1.2 0 1.9-.6 2.9-.6s1.7.6 2.9.6c1.7 0 3.1-1 3.1-2.8C18 14.6 15.2 11 12 11z"/></svg>`,
   inicio: I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
   mapa: I('<path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>'),
   camera: I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
@@ -68,26 +97,119 @@ const ico = {
   medalha: I('<circle cx="12" cy="14" r="5.5"/><path d="M8.5 9.5 6 3h4l2 4 2-4h4l-2.5 6.5"/>'),
   sair: I('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'),
   mensagem: I('<path d="M4 5h16v11H9l-5 4z"/>'),
+  paleta: I('<path d="M12 3a9 9 0 0 0 0 18c1.3 0 2-1 2-2 0-.6-.3-1-.6-1.4-.3-.4-.6-.8-.6-1.4 0-1.1.9-2 2-2h2.4A3.8 3.8 0 0 0 21 10.4C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>'),
+  email: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>'),
+  bandeira: I('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
+  lapis: I('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
+  enviar: I('<path d="M4 12 20 4l-6 16-3-7z"/>'),
+  alvo: I('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  compartilhar: I('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>'),
 };
+const icoPeq = (svg, t = 13) => svg.replace('<svg', `<svg width="${t}" height="${t}"`);
 
-/* ---------- sessão e dados locais ---------- */
-const sessao = () => guardado.ler('pt.sessao', null);
-const meusRelatos = () => guardado.ler('pt.meus', []);
-const meusPets = () => guardado.ler('pt.pets', []);
-const atividades = () => guardado.ler('pt.atividade', []);
+/* ---------- temas ---------- */
+const TEMAS = [
+  {id: 'floresta', nome: 'Floresta', fundo: '#f3f5f4', cor: '#0b5d3b'},
+  {id: 'oceano', nome: 'Oceano', fundo: '#f1f5f9', cor: '#0e6aa8'},
+  {id: 'lavanda', nome: 'Lavanda', fundo: '#f6f4fb', cor: '#6d4bc4'},
+  {id: 'por-do-sol', nome: 'Pôr do sol', fundo: '#fbf6f3', cor: '#c8440e'},
+  {id: 'rosa', nome: 'Rosa', fundo: '#fbf4f6', cor: '#c2255c'},
+  {id: 'cafe', nome: 'Café', fundo: '#f7f3ee', cor: '#8a5a2b'},
+  {id: 'noite', nome: 'Noite azul', fundo: '#15181c', cor: '#3b6fd8'},
+  {id: 'grafite', nome: 'Grafite', fundo: '#121416', cor: '#14b8a6'},
+  {id: 'meia-noite', nome: 'Meia-noite', fundo: '#13111c', cor: '#8b5cf6'},
+  {id: 'contraste', nome: 'Alto contraste', fundo: '#000000', cor: '#ffd400'},
+];
 
-function registrarAtividade(tipo) {
-  const lista = atividades();
-  lista.push({tipo, em: new Date().toISOString()});
-  guardado.gravar('pt.atividade', lista.slice(-500));
+function aplicarTema(id) {
+  const t = TEMAS.find(x => x.id === id) || TEMAS[0];
+  document.documentElement.dataset.tema = t.id;
+  $('meta[name=theme-color]')?.setAttribute('content', t.fundo);
+  guardado.gravar('pt.tema', t.id);
+  $$('.tema').forEach(b => b.classList.toggle('ativo', b.dataset.tema === t.id));
+  return t;
 }
-function guardarMeuRelato(id) {
-  const lista = meusRelatos().filter(x => x !== id);
-  lista.unshift(id);
-  guardado.gravar('pt.meus', lista.slice(0, 50));
+const temaAtual = () => document.documentElement.dataset.tema || 'floresta';
+
+async function escolherTema(id) {
+  aplicarTema(id);
+  if (estado.usuario) {
+    try { estado.usuario = await api('/api/usuarios/eu', json('PUT', {tema: id})); } catch (e) { }
+  }
 }
-const ehMeu = id => meusRelatos().includes(Number(id));
-const iniciais = nome => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+
+function botoesTema(classe = '') {
+  return `<div class="temas ${classe}">${TEMAS.map(t => `
+    <button type="button" class="tema ${t.id === temaAtual() ? 'ativo' : ''}" data-tema="${t.id}" title="Tema ${esc(t.nome)}" aria-label="Tema ${esc(t.nome)}">
+      <span class="amostra" style="background:${t.fundo};--a:${t.cor}"></span>${esc(t.nome)}</button>`).join('')}</div>`;
+}
+function ligarTemas(raiz) {
+  $$('.tema', raiz).forEach(b => b.onclick = () => escolherTema(b.dataset.tema));
+}
+
+function abrirPaleta(botao) {
+  const aberta = $('.paleta');
+  if (aberta) { aberta.remove(); return; }
+  const p = document.createElement('div');
+  p.className = 'paleta';
+  p.setAttribute('role', 'dialog');
+  p.setAttribute('aria-label', 'Escolher cores');
+  p.innerHTML = `<h3>Cores do PetTrack</h3>${botoesTema()}<p class="suave pequeno" style="margin-top:10px">${estado.usuario ? 'Sua escolha fica salva na sua conta.' : 'Sua escolha fica salva neste aparelho.'}</p>`;
+  document.body.appendChild(p);
+  const r = botao.getBoundingClientRect();
+  p.style.top = Math.min(r.bottom + 8, innerHeight - p.offsetHeight - 8) + 'px';
+  p.style.left = Math.max(8, Math.min(r.right - p.offsetWidth, innerWidth - p.offsetWidth - 8)) + 'px';
+  ligarTemas(p);
+  setTimeout(() => document.addEventListener('click', function fechar(e) {
+    if (!p.contains(e.target) && e.target !== botao) { p.remove(); document.removeEventListener('click', fechar); }
+  }), 0);
+}
+
+/* ---------- estado da sessão ---------- */
+const estado = {usuario: undefined, progresso: null, contadores: {avisos: 0, mensagens: 0}};
+
+async function carregarSessao() {
+  try {
+    const s = await api('/api/auth/sessao');
+    estado.usuario = s.usuario;
+    estado.emailConfigurado = s.emailConfigurado;
+  } catch (e) {
+    estado.usuario = null;
+  }
+  if (estado.usuario?.tema) aplicarTema(estado.usuario.tema);
+  return estado.usuario;
+}
+const logado = () => !!estado.usuario;
+
+async function atualizarContadores() {
+  if (!logado()) return;
+  try {
+    const [avisos, conversas] = await Promise.all([api('/api/notificacoes/nao-lidas'), api('/api/conversas')]);
+    estado.contadores = {avisos: avisos.naoLidas, mensagens: conversas.reduce((s, c) => s + c.naoLidas, 0)};
+  } catch (e) { return; }
+  const mostrar = (chave, n) => $$(`[data-contador="${chave}"]`).forEach(el => {
+    el.textContent = n > 9 ? '9+' : n;
+    el.classList.toggle('oculto', !n);
+  });
+  mostrar('avisos', estado.contadores.avisos);
+  mostrar('mensagens', estado.contadores.mensagens);
+}
+setInterval(() => { if (document.visibilityState === 'visible') atualizarContadores(); }, 45000);
+
+async function progresso(forcar = false) {
+  if (!logado()) return null;
+  if (!forcar && estado.progresso && Date.now() - estado.progresso.em < 30000) return estado.progresso.dados;
+  const dados = await api('/api/conquistas/eu');
+  estado.progresso = {dados, em: Date.now()};
+  return dados;
+}
+async function registrarComparacao(relatoId) {
+  if (!logado()) return;
+  try {
+    const dados = await api('/api/conquistas/comparacao', json('POST', {relatoId}));
+    estado.progresso = {dados, em: Date.now()};
+  } catch (e) { }
+}
 
 /* ---------- vocabulário do domínio ---------- */
 const ESPECIE = {CACHORRO: 'Cachorro', GATO: 'Gato', OUTRO: 'Outro', DESCONHECIDO: 'Não informada'};
@@ -105,7 +227,8 @@ function nomeDe(r) {
 }
 function seloRelato(r) {
   if (r.status === 'REENCONTRADO') return '<span class="selo verde">Reencontrado</span>';
-  if (r.status === 'ENCERRADO') return '<span class="selo">Encerrado</span>';
+  if (r.status === 'ENCERRADO') return '<span class="selo neutro">Encerrado</span>';
+  if (r.status === 'REMOVIDO') return '<span class="selo vermelho-claro">Removido</span>';
   const c = classe(r);
   const texto = c === 'perdido' ? 'Desaparecido' : ROTULO[c];
   return `<span class="selo ${SELO_CLASSE[c]}">${texto}</span>`;
@@ -126,6 +249,7 @@ function seloNivel(m) {
 const CENTRO = [-23.5505, -46.6333];
 const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 let mapasAbertos = [];
+let aoSairDaTela = [];
 
 function novoMapa(el, opcoes = {}) {
   const m = L.map(el, {scrollWheelZoom: false, attributionControl: true, ...opcoes}).setView(CENTRO, 12);
@@ -145,7 +269,7 @@ function enquadrar(mapa, pontos, zoomMax = 15) {
 }
 
 /* ---------- foto ---------- */
-function reduzirFoto(arquivo, lado = 900) {
+function reduzirFoto(arquivo, lado = 1600) {
   return new Promise((ok, erro) => {
     const img = new Image();
     img.onload = () => {
@@ -155,58 +279,97 @@ function reduzirFoto(arquivo, lado = 900) {
       c.height = Math.round(img.height * f);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
-      ok(c.toDataURL('image/jpeg', .85));
+      c.toBlob(b => b ? ok(new File([b], 'foto.jpg', {type: 'image/jpeg'})) : erro(new Error('Foto inválida')), 'image/jpeg', .88);
     };
-    img.onerror = erro;
+    img.onerror = () => erro(new Error('Não consegui abrir essa imagem.'));
     img.src = URL.createObjectURL(arquivo);
   });
 }
-async function dataUrlParaArquivo(dataUrl, nome) {
-  const b = await (await fetch(dataUrl)).blob();
-  return new File([b], nome, {type: b.type});
+function mostrarFotoEm(area, src) {
+  $('img', area)?.remove();
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = 'Foto escolhida';
+  area.prepend(img);
+}
+
+/* ---------- diálogo ---------- */
+function dialogo(html, aoAbrir) {
+  const f = document.createElement('div');
+  f.className = 'fundo-dialogo';
+  f.innerHTML = `<div class="cartao dialogo" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(f);
+  const fechar = () => f.remove();
+  f.addEventListener('click', e => { if (e.target === f) fechar(); });
+  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { fechar(); document.removeEventListener('keydown', esc); } });
+  aoAbrir?.(f, fechar);
+  $('input, textarea, button', f)?.focus();
+  return fechar;
 }
 
 /* ---------- moldura ---------- */
 const NAV = [
-  ['inicio', 'Início', ico.inicio],
-  ['mapa', 'Mapa', ico.mapa],
-  ['buscar', 'Buscar', ico.camera],
-  ['relatar', 'Relatar', ico.mais],
-  ['painel', 'Painel', ico.painel],
+  {id: 'inicio', longo: 'Início', curto: 'Início', ico: ico.inicio, celular: true},
+  {id: 'mapa', longo: 'Mapa interativo', curto: 'Mapa', ico: ico.mapa, celular: true},
+  {id: 'buscar', longo: 'Reconhecimento', curto: 'Buscar', ico: ico.camera, celular: true},
+  {id: 'relatar', longo: 'Registrar ocorrência', curto: 'Relatar', ico: ico.mais, celular: true},
+  {id: 'pet', longo: 'Perfis de animais', curto: 'Pets', ico: ico.pata},
+  {id: 'painel', longo: 'Meu painel', curto: 'Painel', ico: ico.painel, celular: true, contador: 'avisos'},
+  {id: 'conversas', longo: 'Mensagens', curto: 'Mensagens', ico: ico.mensagem, contador: 'mensagens'},
+  {id: 'conquistas', longo: 'Conquistas', curto: 'Conquistas', ico: ico.trofeu},
+  {id: 'admin', longo: 'Administração', curto: 'Admin', ico: ico.escudo, moderacao: true},
 ];
 
 function moldura({secao, titulo = 'PetTrack', subtitulo = '', acao = '', logo = ico.pata, largo = false}) {
-  const s = sessao();
-  const avatar = s ? `<a class="avatar" href="#/${secao === 'painel' ? 'conquistas' : 'painel'}" title="${esc(s.nome)}">${esc(iniciais(s.nome))}</a>`
-    : `<a class="btn pilula branco" href="#/entrar">Entrar</a>`;
+  const u = estado.usuario;
+  const avatar = u ? `<a class="avatar" href="#/painel" title="${esc(u.nome)}">${esc(iniciais(u.nome))}</a>`
+    : `<a class="btn pilula" href="#/entrar">Entrar</a>`;
+  const itens = NAV.filter(n => !n.moderacao || u?.moderador);
   $('#raiz').innerHTML = `
     <div class="app">
       <nav class="nav" aria-label="Navegação principal">
-        <div class="marca-lateral"><span class="logo">${ico.pata}</span><b>PetTrack</b></div>
-        ${NAV.map(([id, rot, svg]) => `<a href="#/${id}" class="${secao === id ? 'ativo' : ''}">${svg}<span>${rot}</span></a>`).join('')}
-        <div class="rodape-lateral">Cães e gatos · gratuito para sempre na função principal.</div>
+        <div class="marca-lateral"><span class="logo">${ico.pata}</span><div><b>PetTrack</b><small>Reencontro de pets</small></div></div>
+        ${itens.map(n => `<a href="#/${n.id}" class="${secao === n.id ? 'ativo' : ''} ${n.celular ? '' : 'so-desktop'}" ${secao === n.id ? 'aria-current="page"' : ''}>
+          ${n.ico}<span class="rot-longo">${n.longo}</span><span class="rot-curto">${n.curto}</span>
+          ${n.contador ? `<span class="contador oculto" data-contador="${n.contador}"></span>` : ''}</a>`).join('')}
+        <div class="rodape-lateral">${u ? `<a class="cartao-usuario" href="#/conquistas" style="text-decoration:none">
+            <span class="avatar">${esc(iniciais(u.nome))}</span><div><b>${esc(u.nome)}</b><small id="nivel-lateral">${esc(u.bairro || 'Sua conta')}</small></div></a>`
+          : 'Cães e gatos · gratuito para sempre na função principal.'}</div>
       </nav>
       <header class="topo">
         <span class="logo">${logo}</span>
         <div class="marca"><b>${esc(titulo)}</b>${subtitulo ? `<small>${esc(subtitulo)}</small>` : ''}</div>
-        <div class="acao">${acao}${avatar}</div>
+        <div class="acao">${acao}
+          <button class="btn-icone" id="botao-tema" type="button" title="Mudar as cores" aria-label="Mudar as cores">${ico.paleta}</button>
+          ${u ? `<a class="btn-icone" href="#/painel" title="Notificações" aria-label="Notificações">${ico.sino}<span class="contador oculto" data-contador="avisos"></span></a>` : ''}
+          ${avatar}</div>
       </header>
       <main class="conteudo ${largo ? 'largo' : ''}" id="tela"></main>
     </div>`;
+  $('#botao-tema').onclick = e => { e.stopPropagation(); abrirPaleta(e.currentTarget); };
+  if (u) {
+    atualizarContadores();
+    progresso().then(p => { if (p && $('#nivel-lateral')) $('#nivel-lateral').textContent = `Nível ${p.nivel.nivel} · ${num(p.nivel.xp)} XP`; }).catch(() => {});
+  }
   return $('#tela');
 }
 
 /* ---------- rotas ---------- */
-const PROTEGIDAS = ['relatar', 'painel', 'pet', 'conquistas', 'admin'];
+const PROTEGIDAS = ['relatar', 'painel', 'pet', 'conquistas', 'admin', 'conversas'];
 const ROTAS = {};
 
 async function rotear() {
+  aoSairDaTela.forEach(f => { try { f(); } catch (e) { } });
+  aoSairDaTela = [];
   mapasAbertos.forEach(m => m.remove());
   mapasAbertos = [];
+  $('.paleta')?.remove();
+  $('.fundo-dialogo')?.remove();
+  if (estado.usuario === undefined) await carregarSessao();
   const [caminho, busca] = (location.hash.replace(/^#\/?/, '') || 'inicio').split('?');
   const [nome, ...args] = caminho.split('/');
   const params = new URLSearchParams(busca || '');
-  if (PROTEGIDAS.includes(nome) && !sessao()) {
+  if (PROTEGIDAS.includes(nome) && !logado()) {
     guardado.gravar('pt.depoisDoLogin', location.hash);
     location.hash = '#/entrar';
     return;
@@ -217,73 +380,155 @@ async function rotear() {
     await tela(args, params);
   } catch (e) {
     console.error(e);
+    if (e.status === 401 && !logado()) {
+      guardado.gravar('pt.depoisDoLogin', location.hash);
+      location.hash = '#/entrar';
+      return;
+    }
     const alvo = $('#tela') || $('#raiz');
-    alvo.innerHTML = `<div class="cartao"><p class="erro">${esc(e.message)}</p></div>`;
+    alvo.innerHTML = `<div class="cartao c12"><p class="erro">${esc(e.message)}</p><a class="btn mini branco" href="#/inicio" style="margin-top:10px">Voltar ao início</a></div>`;
   }
 }
 window.addEventListener('hashchange', rotear);
 
-/* ---------- Entrar ---------- */
-ROTAS.entrar = async () => {
-  let modo = 'entrar';
+function irDepoisDoLogin() {
+  const destino = guardado.ler('pt.depoisDoLogin', null);
+  guardado.gravar('pt.depoisDoLogin', null);
+  location.hash = destino && !/entrar|confirmar/.test(destino) ? destino : '#/painel';
+}
+
+/* ---------- Entrar: código por e-mail ---------- */
+ROTAS.entrar = async (args, params) => {
+  let modo = params.get('modo') === 'criar' ? 'criar' : 'entrar';
   let etapa = 'email';
-  let email = '';
+  if (logado()) {
+    if (params.get('etapa') !== 'perfil') { irDepoisDoLogin(); return; }
+    etapa = 'perfil';
+  }
+  let email = guardado.ler('pt.ultimoEmail', '') || '';
+  let pedido = null;
+  let relogio = null;
+  let podeReenviarEm = 0;
+  aoSairDaTela.push(() => clearInterval(relogio));
+
+  const contagem = () => {
+    clearInterval(relogio);
+    const atualizar = () => {
+      const b = $('#reenviar');
+      if (!b) { clearInterval(relogio); return; }
+      const falta = Math.ceil((podeReenviarEm - Date.now()) / 1000);
+      b.disabled = falta > 0;
+      b.textContent = falta > 0 ? `Reenviar código (${falta} s)` : 'Reenviar código';
+      if (falta <= 0) clearInterval(relogio);
+    };
+    atualizar();
+    relogio = setInterval(atualizar, 1000);
+  };
+
+  const enviarCodigo = async dados => {
+    pedido = await api('/api/auth/codigo', json('POST', dados));
+    email = pedido.email;
+    guardado.gravar('pt.ultimoEmail', email);
+    podeReenviarEm = Date.now() + pedido.reenviarEmSegundos * 1000;
+  };
+
   const desenhar = () => {
+    const titulo = etapa === 'codigo' ? 'Confirme que é você' : modo === 'entrar' ? 'Entrar na sua conta' : 'Criar sua conta';
+    const sub = etapa === 'codigo' ? 'Digite o código que chegou no seu e-mail.' : 'Acompanhe alertas, pets e correspondências por foto.';
     $('#raiz').innerHTML = `
     <div class="tela-login"><div class="caixa">
-      <div class="marca-login" style="justify-content:space-between">
+      <div class="topo-login">
         <div class="marca-login"><span class="logo">${ico.pata}</span><div><b>PetTrack</b><small>Reencontro de pets</small></div></div>
-        <a class="btn pilula claro" href="#/inicio">${ico.seta} Início</a>
+        <div style="display:flex;gap:8px"><button class="btn-icone" id="botao-tema" type="button" title="Mudar as cores" aria-label="Mudar as cores">${ico.paleta}</button>
+          <a class="btn pilula claro" href="#/inicio">${ico.seta} Início</a></div>
       </div>
       <div class="cartao form">
-        <div class="titulo-tela"><div><h1>${modo === 'entrar' ? 'Entrar na sua conta' : 'Criar sua conta'}</h1>
-          <p>Acompanhe alertas, pets e correspondências por foto.</p></div></div>
-        <div class="abas">
-          <button data-modo="entrar" class="${modo === 'entrar' ? 'ativo' : ''}">Entrar</button>
-          <button data-modo="criar" class="${modo === 'criar' ? 'ativo' : ''}">Criar conta</button>
-        </div>
-        <form id="f-login" class="form">
+        <div class="titulo-tela"><div><h1>${titulo}</h1><p>${sub}</p></div>${etapa === 'codigo' ? `<span class="envelope">${ico.email}</span>` : ''}</div>
+        ${etapa === 'email' ? `<div class="abas" role="tablist">
+          <button type="button" data-modo="entrar" class="${modo === 'entrar' ? 'ativo' : ''}">Entrar</button>
+          <button type="button" data-modo="criar" class="${modo === 'criar' ? 'ativo' : ''}">Criar conta</button>
+        </div>` : ''}
+        <form id="f-login" class="form" novalidate>
           ${etapa === 'email' ? `
             ${modo === 'criar' ? `
-              <label class="campo"><span>Seu nome</span><input name="nome" required autocomplete="name" placeholder="Como os vizinhos vão te chamar"></label>
-              <label class="campo"><span>Bairro</span><input name="bairro" autocomplete="address-level3" placeholder="Ex.: Vila Mariana"></label>` : ''}
+              <label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" placeholder="Como os vizinhos vão te chamar"></label>
+              <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" autocomplete="address-level3" placeholder="Ex.: Vila Mariana"></label>` : ''}
             <label class="campo"><span>E-mail</span><input name="email" type="email" required autocomplete="email" placeholder="voce@email.com" value="${esc(email)}"></label>
-            <button class="btn bloco">Enviar código por e-mail</button>
-            <p class="suave pequeno">Sem senha: a cada acesso mandamos um código de 6 dígitos para o seu e-mail.</p>`
+            <button class="btn bloco" id="enviar">${ico.email} Enviar código por e-mail</button>
+            <p class="suave pequeno">Sem senha: a cada acesso mandamos um código de 6 dígitos para o seu e-mail. É assim que confirmamos que é você.</p>`
+          : etapa === 'codigo' ? `
+            <p class="pequeno">Enviamos um código para <b>${esc(email)}</b>. Ele vale por ${pedido?.minutos || 10} minutos. Confira também a caixa de spam.</p>
+            <label class="campo"><span class="rotulo">Código de 6 dígitos <button type="button" class="link" id="trocar">Trocar e-mail</button></span>
+              <input name="codigo" inputmode="numeric" maxlength="6" required placeholder="••••••" autocomplete="one-time-code" class="codigo-entrada" aria-label="Código de 6 dígitos"></label>
+            <button class="btn bloco" id="verificar">Confirmar e entrar</button>
+            <button type="button" class="btn bloco branco" id="reenviar">Reenviar código</button>
+            ${pedido?.modoTeste ? `<p class="nota demo"><b>Modo de teste:</b> o servidor ainda não tem uma conta de e-mail configurada, então o código aparece no terminal onde o PetTrack está rodando. Para mandar e-mails de verdade, configure o Gmail (veja o README).</p>` : ''}`
           : `
-            <label class="campo"><span class="rotulo">Código enviado para ${esc(email)} <a href="#" id="trocar">Trocar e-mail</a></span>
-              <input name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000" autocomplete="one-time-code" class="mono" style="letter-spacing:.4em;font-size:18px;text-align:center"></label>
-            <button class="btn bloco">Entrar no PetTrack</button>
-            <p class="nota demo"><b>Prévia:</b> o envio do código por e-mail ainda não existe no servidor. Nesta versão qualquer código de 6 dígitos entra e a conta fica salva só neste aparelho.</p>`}
-          <p class="erro" id="erro-login"></p>
+            <p class="nota ok">E-mail confirmado! Falta só dizer como quer aparecer para os vizinhos.</p>
+            <label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" value="${esc(estado.usuario?.perfilCompleto ? estado.usuario.nome : '')}"></label>
+            <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" autocomplete="address-level3" value="${esc(estado.usuario?.bairro || '')}" placeholder="Ex.: Vila Mariana"></label>
+            <button class="btn bloco">Continuar</button>`}
+          <p class="erro" id="erro-login" role="alert"></p>
         </form>
       </div>
       <p class="suave pequeno" style="text-align:center" id="contador-login"></p>
     </div></div>`;
-    $$('.abas button').forEach(b => b.onclick = () => { modo = b.dataset.modo; etapa = 'email'; desenhar(); });
+    $('#botao-tema').onclick = e => { e.stopPropagation(); abrirPaleta(e.currentTarget); };
+    $$('.abas button').forEach(b => b.onclick = () => { modo = b.dataset.modo; desenhar(); });
+    const erro = t => { $('#erro-login').textContent = t; };
     const trocar = $('#trocar');
-    if (trocar) trocar.onclick = e => { e.preventDefault(); etapa = 'email'; desenhar(); };
-    $('#f-login').onsubmit = e => {
+    if (trocar) trocar.onclick = () => { etapa = 'email'; desenhar(); };
+    const reenviar = $('#reenviar');
+    if (reenviar) {
+      contagem();
+      reenviar.onclick = async () => {
+        reenviar.disabled = true;
+        try {
+          await enviarCodigo({email});
+          aviso('Mandamos um novo código.');
+          contagem();
+        } catch (e) { erro(e.message); reenviar.disabled = false; }
+      };
+    }
+    const campoCodigo = $('[name=codigo]');
+    if (campoCodigo) {
+      campoCodigo.focus();
+      campoCodigo.addEventListener('input', () => {
+        campoCodigo.value = campoCodigo.value.replace(/\D/g, '').slice(0, 6);
+        if (campoCodigo.value.length === 6) $('#f-login').requestSubmit();
+      });
+    }
+    $('#f-login').onsubmit = async e => {
       e.preventDefault();
+      const botao = $('button:not([type=button])', e.target);
+      if (botao.disabled) return;
+      erro('');
       const d = Object.fromEntries(new FormData(e.target));
-      if (etapa === 'email') {
-        email = d.email.trim().toLowerCase();
-        const anterior = guardado.ler('pt.conta', {});
-        guardado.gravar('pt.conta', {
-          nome: d.nome || (anterior.email === email ? anterior.nome : '') || email.split('@')[0],
-          bairro: d.bairro || (anterior.email === email ? anterior.bairro : '') || '',
-          email
-        });
-        etapa = 'codigo';
-        desenhar();
-        $('[name=codigo]').focus();
-        return;
+      botao.disabled = true;
+      try {
+        if (etapa === 'email') {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((d.email || '').trim())) throw new Error('Digite um e-mail válido.');
+          if (modo === 'criar' && !d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
+          botao.textContent = 'Enviando…';
+          await enviarCodigo({email: d.email.trim(), nome: d.nome?.trim() || null, bairro: d.bairro?.trim() || null});
+          etapa = 'codigo';
+          desenhar();
+        } else if (etapa === 'codigo') {
+          if (!/^\d{6}$/.test(d.codigo)) throw new Error('Digite os 6 números do código.');
+          botao.textContent = 'Confirmando…';
+          await concluirLogin(email, d.codigo, () => { etapa = 'perfil'; desenhar(); });
+        } else {
+          if (!d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
+          estado.usuario = await api('/api/usuarios/eu', json('PUT', {nome: d.nome.trim(), bairro: d.bairro?.trim() || ''}));
+          irDepoisDoLogin();
+        }
+      } catch (err) {
+        erro(err.message);
+        botao.disabled = false;
+        if (etapa === 'codigo' && campoCodigo) { campoCodigo.value = ''; campoCodigo.focus(); }
+        if (etapa === 'email') botao.innerHTML = `${ico.email} Enviar código por e-mail`;
+        else if (etapa === 'codigo') botao.textContent = 'Confirmar e entrar';
       }
-      if (!/^\d{6}$/.test(d.codigo)) { $('#erro-login').textContent = 'Digite os 6 números do código.'; return; }
-      guardado.gravar('pt.sessao', guardado.ler('pt.conta', {email}));
-      const destino = guardado.ler('pt.depoisDoLogin', '#/inicio');
-      guardado.gravar('pt.depoisDoLogin', null);
-      location.hash = destino || '#/inicio';
     };
     api('/api/estatisticas').then(e => {
       if (e.reencontros) $('#contador-login').textContent = `${num(e.reencontros)} ${e.reencontros === 1 ? 'reencontro realizado' : 'reencontros realizados'} com ajuda da comunidade PetTrack.`;
@@ -292,15 +537,37 @@ ROTAS.entrar = async () => {
   desenhar();
 };
 
+async function concluirLogin(email, codigo, pedirPerfil) {
+  const s = await api('/api/auth/verificar', json('POST', {email, codigo}));
+  estado.usuario = s.usuario;
+  estado.progresso = null;
+  if (s.usuario.tema) aplicarTema(s.usuario.tema);
+  else api('/api/usuarios/eu', json('PUT', {tema: temaAtual()})).then(u => estado.usuario = u).catch(() => {});
+  if (!s.usuario.perfilCompleto && pedirPerfil) { pedirPerfil(); return; }
+  aviso(`Bem-vindo${s.novo ? '' : ' de volta'}, ${s.usuario.nome.split(' ')[0]}!`);
+  irDepoisDoLogin();
+}
+
+/* link "Confirmar que sou eu" do e-mail */
+ROTAS.confirmar = async (args, params) => {
+  $('#raiz').innerHTML = `<div class="tela-login"><div class="caixa"><div class="cartao form" style="text-align:center;justify-items:center">
+    <span class="envelope">${ico.email}</span><h1 style="font-size:20px">Confirmando seu e-mail…</h1><p class="erro" id="erro-confirmar"></p></div></div></div>`;
+  try {
+    await concluirLogin(params.get('email') || '', params.get('codigo') || '', () => { location.hash = '#/entrar?etapa=perfil'; });
+  } catch (e) {
+    $('#erro-confirmar').innerHTML = `${esc(e.message)}<br><a class="btn mini" href="#/entrar" style="margin-top:12px">Pedir um novo código</a>`;
+  }
+};
+
 /* ---------- Início ---------- */
 ROTAS.inicio = async () => {
-  const s = sessao();
-  const tela = moldura({secao: 'inicio', subtitulo: s?.bairro || 'Sua região', largo: true});
+  const u = estado.usuario;
+  const tela = moldura({secao: 'inicio', subtitulo: u ? `Olá, ${u.nome.split(' ')[0]}${u.bairro ? ' · ' + u.bairro : ''}` : 'Reencontro de cães e gatos', largo: true});
   tela.innerHTML = `
     <section class="cartao hero c7">
-      <span class="selo verde">${ico.pata.replace('<svg', '<svg width="12" height="12"')} Comunidade ativa</span>
+      <span class="selo primaria">${icoPeq(ico.pata, 12)} Comunidade ativa</span>
       <h1>Ajude pets perdidos<br>a voltar para casa</h1>
-      <p>Reconhecimento por fotos e alertas no mapa em tempo real para reunir tutores e animais.</p>
+      <p>Reconhecimento por fotos e alertas no mapa para reunir tutores e animais.</p>
       <div class="grade-botoes">
         <a class="btn" href="#/buscar">${ico.camera} Buscar foto</a>
         <a class="btn azul" href="#/relatar/perdido">${ico.sino} Perdi meu pet</a>
@@ -315,10 +582,10 @@ ROTAS.inicio = async () => {
     <section class="cartao c5">
       <div class="cab"><h2>Mapa próximo</h2><a href="#/mapa">Ver mapa</a></div>
       <div class="mapa" id="mapa-inicio"></div>
-      <div class="legenda"><span><i style="background:var(--vermelho)"></i>Perdido</span><span><i style="background:var(--verde)"></i>Encontrado</span><span><i style="background:var(--azul)"></i>Avistado</span></div>
+      <div class="legenda"><span><i style="background:#c62828"></i>Perdido</span><span><i style="background:#0b7a4a"></i>Encontrado</span><span><i style="background:#2a5d8f"></i>Avistado</span></div>
     </section>
     <section class="c12">
-      <div class="cab"><h2>Últimos registros</h2><a href="#/mapa">Ver perfis</a></div>
+      <div class="cab"><h2>Últimos registros</h2><a href="#/mapa">Ver no mapa</a></div>
       <div class="lista grade" id="ultimos"><p class="carregando">Carregando…</p></div>
     </section>`;
 
@@ -348,26 +615,31 @@ function itemRelato(r) {
   </div>`;
 }
 
-/* ---------- Mapa de alertas ---------- */
+/* ---------- Mapa interativo ---------- */
 ROTAS.mapa = async (args, params) => {
-  const tela = moldura({secao: 'mapa', titulo: 'Mapa de alertas', acao: `<a class="btn pilula" href="#/relatar">+ Marcar</a>`, largo: true});
+  const tela = moldura({secao: 'mapa', titulo: 'Mapa interativo', subtitulo: 'Alertas e avistamentos perto de você', acao: `<a class="btn pilula" href="#/relatar">+ Marcar ocorrência</a>`, largo: true});
   tela.innerHTML = `
-    <section class="cartao form c12" style="gap:8px">
-      <label class="campo" style="position:relative"><input id="filtro-texto" placeholder="Buscar por nome, cor ou detalhe…" style="padding-left:36px">
-        <span style="position:absolute;left:12px;top:10px;width:16px;color:var(--suave)">${ico.lupa}</span></label>
-      <div class="duas-colunas">
-        <select id="filtro-situacao"><option value="">Todas situações</option><option value="perdido">Perdidos</option><option value="encontrado">Encontrados</option><option value="avistado">Avistados</option></select>
-        <select id="filtro-especie"><option value="">Todas espécies</option><option value="CACHORRO">Cachorros</option><option value="GATO">Gatos</option></select>
+    <section class="cartao form c12" style="gap:10px">
+      <form class="busca-endereco" id="f-endereco">
+        <label class="campo" style="position:relative"><input id="endereco" placeholder="Cidade, bairro ou endereço…" style="padding-left:36px" aria-label="Buscar endereço">
+          <span style="position:absolute;left:12px;top:10px;width:16px;color:var(--suave)">${ico.lupa}</span></label>
+        <button class="btn mini">Ir</button>
+        <button type="button" class="btn mini branco" id="perto">${ico.alvo} Perto de mim</button>
+      </form>
+      <div class="duas-colunas" style="grid-template-columns:2fr 1fr 1fr">
+        <input id="filtro-texto" placeholder="Filtrar por nome, cor ou detalhe…" aria-label="Filtrar">
+        <select id="filtro-situacao" aria-label="Situação"><option value="">Todas situações</option><option value="perdido">Perdidos</option><option value="encontrado">Encontrados</option><option value="avistado">Avistados</option></select>
+        <select id="filtro-especie" aria-label="Espécie"><option value="">Todas espécies</option><option value="CACHORRO">Cachorros</option><option value="GATO">Gatos</option></select>
       </div>
     </section>
     <section class="cartao c8">
       <div class="mapa grande" id="mapa-alertas"></div>
-      <div class="rodape-mapa"><span>Toque em um marcador</span><span class="mono" id="visiveis"></span></div>
+      <div class="rodape-mapa"><span>Arraste o mapa: os alertas da região aparecem sozinhos</span><span class="mono" id="visiveis"></span></div>
     </section>
     <div class="coluna c4" id="selecionado"></div>`;
 
-  const mapa = novoMapa('mapa-alertas');
-  const relatos = await api('/api/relatos');
+  const mapa = novoMapa('mapa-alertas', {scrollWheelZoom: true});
+  const porId = new Map((await api('/api/relatos')).map(r => [r.id, r]));
   const camada = L.layerGroup().addTo(mapa);
   let primeiraVez = true;
 
@@ -379,7 +651,7 @@ ROTAS.mapa = async (args, params) => {
     const texto = $('#filtro-texto').value.trim().toLowerCase();
     const sit = $('#filtro-situacao').value;
     const esp = $('#filtro-especie').value;
-    const visiveis = relatos.filter(r =>
+    const visiveis = [...porId.values()].filter(r =>
       (!sit || classe(r) === sit) && (!esp || r.especie === esp) &&
       (!texto || [r.nomePet, r.descricao, ...(r.cores || []), r.padrao].join(' ').toLowerCase().includes(texto)));
     camada.clearLayers();
@@ -392,14 +664,42 @@ ROTAS.mapa = async (args, params) => {
     $('#visiveis').textContent = `${visiveis.length} visíve${visiveis.length === 1 ? 'l' : 'is'}`;
     if (primeiraVez) {
       enquadrar(mapa, visiveis.map(r => [r.latitude, r.longitude]));
-      const foco = relatos.find(r => String(r.id) === params.get('foco')) || visiveis[0];
+      const foco = porId.get(Number(params.get('foco'))) || visiveis[0];
       if (foco) mostrar(foco);
-      else $('#selecionado').innerHTML = `<div class="cartao vazio">Nenhum alerta aberto no mapa.</div>`;
+      else $('#selecionado').innerHTML = `<div class="cartao vazio">Nenhum alerta aberto nesta região.<a class="btn mini" href="#/relatar">Marcar uma ocorrência</a></div>`;
       primeiraVez = false;
     }
   };
+  const carregarArea = adiar(async () => {
+    const b = mapa.getBounds();
+    try {
+      const lista = await api(`/api/relatos?latMin=${b.getSouth()}&latMax=${b.getNorth()}&lonMin=${b.getWest()}&lonMax=${b.getEast()}&limite=300`);
+      lista.forEach(r => porId.set(r.id, r));
+      filtrar();
+    } catch (e) { }
+  }, 400);
   ['input', 'change'].forEach(ev => ['#filtro-texto', '#filtro-situacao', '#filtro-especie'].forEach(s => $(s).addEventListener(ev, filtrar)));
   filtrar();
+  mapa.on('moveend', carregarArea);
+
+  $('#perto').onclick = () => {
+    if (!navigator.geolocation) { aviso('Seu navegador não informa a localização.'); return; }
+    navigator.geolocation.getCurrentPosition(p => mapa.setView([p.coords.latitude, p.coords.longitude], 14),
+      () => aviso('Não foi possível obter sua localização.'));
+  };
+  $('#f-endereco').onsubmit = async e => {
+    e.preventDefault();
+    const q = $('#endereco').value.trim();
+    if (!q) return;
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=' + encodeURIComponent(q), {headers: {'Accept-Language': 'pt-BR'}});
+      const [lugar] = await r.json();
+      if (!lugar) { aviso('Endereço não encontrado.'); return; }
+      const bb = lugar.boundingbox?.map(Number);
+      if (bb) mapa.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], {maxZoom: 16});
+      else mapa.setView([+lugar.lat, +lugar.lon], 15);
+    } catch (err) { aviso('Não consegui buscar o endereço agora.'); }
+  };
 };
 
 function cartaoSelecionado(r) {
@@ -410,7 +710,7 @@ function cartaoSelecionado(r) {
       <img src="${r.fotoUrl}" alt="Foto de ${esc(nomeDe(r))}">
       <div><b>${esc(nomeDe(r))}</b>
         <p class="suave pequeno">${esc(resumoRelato(r))}${c === 'perdido' ? ` · Raio: ${km(r.raioKm)} km` : ''}</p>
-        ${r.localAproximado ? `<p class="suave pequeno">Local aproximado (≈ 500 m) para proteger o tutor</p>` : ''}
+        ${r.localAproximado ? `<p class="suave pequeno">Local aproximado (≈ 500 m) para proteger quem publicou</p>` : ''}
       </div>
     </div>
     ${r.descricao ? `<p class="pequeno" style="margin-top:10px">${esc(r.descricao)}</p>` : ''}
@@ -418,32 +718,37 @@ function cartaoSelecionado(r) {
       <a class="btn mini" href="#/buscar/${r.id}">Comparar fotos</a>
       <a class="btn mini claro" href="#/animal/${r.id}">Ver perfil</a>
     </div>
+    ${c === 'perdido' && !r.meu ? `<a class="btn mini azul bloco" style="margin-top:8px" href="#/relatar/avistamento">${ico.olho} Vi este animal</a>` : ''}
   </section>`;
 }
 
 /* ---------- Reconhecimento por foto ---------- */
 ROTAS.buscar = async (args) => {
-  const tela = moldura({secao: 'buscar', titulo: 'Reconhecimento', acao: `<a class="btn pilula claro" href="#/relatar/encontrado">Nova foto</a>`, largo: true});
-  let id = args[0] ? Number(args[0]) : meusRelatos()[0];
+  const tela = moldura({secao: 'buscar', titulo: 'Reconhecimento', subtitulo: 'Comparação por foto', acao: `<a class="btn pilula claro" href="#/relatar/encontrado">Nova foto</a>`, largo: true});
+  let id = args[0] ? Number(args[0]) : null;
+  if (!id && logado()) {
+    const meus = await api('/api/relatos/meus').catch(() => []);
+    id = meus.find(r => r.status === 'ATIVO')?.id || null;
+  }
   if (!id) {
     tela.innerHTML = `
       <section class="cartao c12 vazio">
-        <span style="width:40px;color:var(--verde)">${ico.camera}</span>
+        <span style="width:40px;color:var(--primaria-texto)">${ico.camera}</span>
         <b style="color:var(--texto);font-size:15px">Envie uma foto e o PetTrack procura animais parecidos</b>
         <p>Comparamos cor, pelagem, porte e aparência num raio de distância. Nada é publicado sem você confirmar.</p>
         <div class="linha-botoes"><a class="btn" href="#/relatar/encontrado">Encontrei um animal</a><a class="btn azul" href="#/relatar/perdido">Perdi meu pet</a></div>
       </section>
       <section class="c12"><div class="cab"><h2>Ou compare um registro aberto</h2></div><div class="lista grade" id="abertos"><p class="carregando">Carregando…</p></div></section>`;
     const relatos = await api('/api/relatos');
-    $('#abertos').innerHTML = relatos.slice(0, 8).map(r => itemRelato({...r})).join('').replaceAll(/href="#\/(animal|mapa\?foco=)(\d+)"/g, 'href="#/buscar/$2"')
+    $('#abertos').innerHTML = relatos.slice(0, 8).map(r => itemRelato({...r})).join('').replaceAll(/href="#\/(animal\/|mapa\?foco=)(\d+)"/g, 'href="#/buscar/$2"')
       || '<p class="suave">Ainda não há registros.</p>';
     return;
   }
 
-  const [relato, matches] = await Promise.all([api('/api/relatos/' + id), api(`/api/relatos/${id}/matches`)]);
-  registrarAtividade('comparacao');
-  const meu = ehMeu(id);
-  const souTutor = meu && relato.tipo === 'PERDIDO';
+  const [relato, matches, conversas] = await Promise.all([
+    api('/api/relatos/' + id), api(`/api/relatos/${id}/matches`), logado() ? api('/api/conversas').catch(() => []) : []]);
+  const conversaDoMatch = new Map(conversas.map(c => [c.matchId, c.id]));
+  registrarComparacao(id);
   let filtro = '';
 
   tela.innerHTML = `
@@ -451,13 +756,15 @@ ROTAS.buscar = async (args) => {
       <section class="cartao">
         <div class="analisada">
           <img src="${relato.fotoUrl}" alt="Foto analisada">
-          <div><b>${meu ? 'Sua foto analisada' : 'Foto analisada'}</b>
+          <div><b>${relato.meu ? 'Sua foto analisada' : 'Foto analisada'}</b>
             <p class="suave pequeno">${esc(resumoRelato(relato))}${relato.padrao ? ', pelagem ' + esc(relato.padrao) : ''}</p>
             <p class="pequeno" style="margin-top:4px">${seloRelato(relato)} <span class="suave">${idPublico(relato.id)}</span></p>
           </div>
         </div>
+        <a class="btn mini branco bloco" style="margin-top:12px" href="#/animal/${relato.id}">Ver ficha completa</a>
       </section>
       <p class="nota">Semelhança não confirma que é o mesmo animal. Compare as fotos com calma: só o tutor confirma.</p>
+      ${logado() ? '' : `<p class="nota"><a href="#/entrar">Entre na sua conta</a> para responder correspondências e ganhar pontos ajudando.</p>`}
     </div>
     <div class="coluna c8">
       <div class="chips" id="chips">
@@ -471,8 +778,8 @@ ROTAS.buscar = async (args) => {
       const outro = m.perdido.id === relato.id ? m.encontrado : m.perdido;
       return !filtro || outro.especie === filtro;
     });
-    $('#lista-matches').innerHTML = lista.length ? lista.map(m => cartaoMatch(m, relato, souTutor)).join('')
-      : `<div class="cartao vazio">Nenhum animal parecido por perto ainda.<br>Avisamos você assim que surgir um.</div>`;
+    $('#lista-matches').innerHTML = lista.length ? lista.map(m => cartaoMatch(m, relato, conversaDoMatch.get(m.id))).join('')
+      : `<div class="cartao vazio">Nenhum animal parecido por perto ainda.<br>${relato.meu ? 'Avisamos você assim que surgir um.' : ''}</div>`;
   };
   $$('#chips button').forEach(b => b.onclick = () => {
     filtro = b.dataset.f;
@@ -484,11 +791,11 @@ ROTAS.buscar = async (args) => {
     if (!b) return;
     b.disabled = true;
     try {
-      const m = await api(`/api/matches/${b.dataset.match}/resposta`, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({resposta: b.dataset.resposta})
-      });
+      const m = await api(`/api/matches/${b.dataset.match}/resposta`, json('POST', {resposta: b.dataset.resposta}));
       matches[matches.findIndex(x => x.id === m.id)] = m;
-      if (m.status === 'CONFIRMADO') { registrarAtividade('confirmacao'); aviso('Que notícia boa! Avisamos quem encontrou.'); }
+      if (m.conversaId) conversaDoMatch.set(m.id, m.conversaId);
+      estado.progresso = null;
+      if (m.status === 'CONFIRMADO') aviso('Que notícia boa! Avisamos quem encontrou.');
       else if (m.status === 'TALVEZ') aviso('Avisamos quem encontrou que você quer conferir.');
       else aviso('Certo, não mostraremos mais este animal.');
       desenhar();
@@ -497,73 +804,78 @@ ROTAS.buscar = async (args) => {
   desenhar();
 };
 
-function cartaoMatch(m, base, souTutor) {
+function cartaoMatch(m, base, conversaId) {
   const outro = m.perdido.id === base.id ? m.encontrado : m.perdido;
-  const estado = {
+  const estadoMatch = {
     CONFIRMADO: '<span class="selo verde">Confirmado pelo tutor</span>',
-    DESCARTADO: '<span class="selo">Descartado</span>',
+    DESCARTADO: '<span class="selo neutro">Descartado</span>',
     TALVEZ: '<span class="selo ambar">Tutor vai conferir</span>',
     NOTIFICADO: '<span class="selo">Tutor avisado</span>',
   }[m.status] || '';
-  const responder = souTutor && !['CONFIRMADO', 'DESCARTADO'].includes(m.status);
+  const responder = m.souTutor && !['CONFIRMADO', 'DESCARTADO'].includes(m.status);
   return `<section class="cartao">
     <div class="cab" style="margin-bottom:2px"><h2 style="font-size:15px">${esc(nomeDe(outro))}${outro.cores?.length ? ' · ' + esc(maiuscula(outro.cores[0])) : ''}</h2>${seloNivel(m)}</div>
     <p class="suave pequeno">${ROTULO[classe(outro)]} · cerca de ${km(m.distanciaKm)} km</p>
     <div class="par">
-      <figure><img src="${base.fotoUrl}" alt="Foto enviada"><figcaption>Enviada</figcaption></figure>
+      <figure><img src="${base.fotoUrl}" alt="Foto de referência"><figcaption>${base.meu ? 'Sua foto' : 'Referência'}</figcaption></figure>
       <figure><img src="${outro.fotoUrl}" alt="Foto do outro registro" loading="lazy"><figcaption>${outro.tipo === 'PERDIDO' ? 'Cadastro' : ROTULO[classe(outro)]}</figcaption></figure>
     </div>
-    <p class="suave pequeno">${esc(resumoRelato(outro))} · ${haQuanto(outro.vistoEm)} ${estado}</p>
+    <p class="suave pequeno">${esc(resumoRelato(outro))} · ${haQuanto(outro.vistoEm)} ${estadoMatch}</p>
     ${responder ? `<div class="resposta">
         <button class="btn mini" data-match="${m.id}" data-resposta="E_MEU">É o meu pet</button>
         <button class="btn mini claro" data-match="${m.id}" data-resposta="TALVEZ">Talvez</button>
         <button class="btn mini branco" data-match="${m.id}" data-resposta="NAO_E">Não é</button>
-      </div>
-      <a class="pequeno" href="#/animal/${outro.id}" style="display:block;margin-top:8px">Ver detalhes</a>`
-    : `<div class="linha-botoes" style="margin-top:8px"><a class="btn mini claro" href="#/animal/${outro.id}">Ver detalhes</a>
-        <a class="btn mini" href="#/buscar/${outro.id}">Comparar a partir dele</a></div>`}
+      </div>` : ''}
+    <div class="linha-botoes" style="margin-top:8px">
+      ${conversaId ? `<a class="btn mini" href="#/conversas/${conversaId}">${ico.mensagem} Conversar</a>` : ''}
+      <a class="btn mini claro" href="#/animal/${outro.id}">Ver detalhes</a>
+      ${responder ? '' : `<a class="btn mini branco" href="#/buscar/${outro.id}">Comparar a partir dele</a>`}
+    </div>
   </section>`;
 }
 
-/* ---------- Registrar relato ---------- */
+/* ---------- Registrar ocorrência ---------- */
 ROTAS.relatar = async (args, params) => {
   const tipoInicial = ['perdido', 'encontrado', 'avistamento'].includes(args[0]) ? args[0] : 'perdido';
-  const tela = moldura({secao: 'relatar', titulo: 'Registrar relato', largo: true});
-  const pets = meusPets();
-  const petInicial = pets.find(p => p.id === params.get('pet'));
-  const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const tela = moldura({secao: 'relatar', titulo: 'Registrar ocorrência', largo: true});
+  const pets = await api('/api/animais').catch(() => []);
+  const petInicial = pets.find(p => String(p.id) === params.get('pet'));
+  const agora = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   let tipo = tipoInicial;
   let fotoArquivo = null;
+  let petEscolhido = null;
   let ponto = null;
 
   tela.innerHTML = `
+    <div class="titulo-tela c12"><div><h1>Registrar ocorrência</h1><p>Escolha o tipo de relato para publicar no mapa e avisar a comunidade.</p></div></div>
     <div class="abas c12" id="abas-tipo">
-      <a href="#/relatar/perdido" data-t="perdido">Perdido</a>
-      <a href="#/relatar/encontrado" data-t="encontrado">Encontrado</a>
+      <a href="#/relatar/perdido" data-t="perdido">Animal perdido</a>
+      <a href="#/relatar/encontrado" data-t="encontrado">Animal encontrado</a>
       <a href="#/relatar/avistamento" data-t="avistamento">Avistamento</a>
     </div>
     <form class="cartao form c7" id="f-relato" novalidate>
       <h2 style="font-size:17px" id="titulo-relato"></h2>
       <label class="campo so-perdido"><span>Animal cadastrado</span>
-        <select id="pet-cadastrado"><option value="">Outro animal (preencher agora)</option>${pets.map(p => `<option value="${esc(p.id)}">${esc(p.nome)} (${esc(p.raca || ESPECIE[p.especie])})</option>`).join('')}</select></label>
+        <select id="pet-cadastrado"><option value="">Outro animal (preencher agora)</option>${pets.filter(p => !p.perdido || p.id === petInicial?.id).map(p => `<option value="${p.id}">${esc(p.nome)} (${esc(p.raca || ESPECIE[p.especie])})</option>`).join('')}</select>
+        ${pets.length ? '' : `<span class="suave pequeno">Dica: <a href="#/pet/novo">cadastre seus pets</a> e o alerta sai pronto, com foto e ficha.</span>`}</label>
       <label class="foto-envio" id="area-foto">
         ${ico.camera}<b>Adicionar foto</b><span>Toque para tirar ou escolher. Removemos a localização gravada antes de publicar.</span>
         <input type="file" accept="image/*" capture="environment" id="foto">
       </label>
       <label class="campo so-perdido"><span>Nome do pet</span><input name="nomePet" maxlength="60"></label>
       <div class="duas-colunas">
-        <label class="campo"><span>Espécie</span><select name="especie"><option value="CACHORRO">Cachorro</option><option value="GATO">Gato</option></select></label>
+        <label class="campo"><span>Espécie</span><select name="especie"><option value="CACHORRO">Cachorro</option><option value="GATO">Gato</option><option value="OUTRO">Outro</option></select></label>
         <label class="campo"><span>Porte</span><select name="porte"><option value="">Não sei</option><option value="PEQUENO">Pequeno</option><option value="MEDIO">Médio</option><option value="GRANDE">Grande</option></select></label>
       </div>
       <label class="campo so-encontrado"><span>Onde ele está agora</span>
         <select name="situacao"><option value="ESTOU_COM_ELE">Está comigo</option><option value="EM_ABRIGO">Está num abrigo ou clínica</option></select></label>
-      <label class="campo"><span>Data e horário</span><input type="datetime-local" name="vistoEm" value="${agora}" max="${agora}"></label>
-      <div class="campo"><span class="rotulo"><span id="rotulo-local">Último local visto</span><a href="#" id="usar-local">Usar minha localização</a></span>
+      <label class="campo"><span>Data e horário</span><input type="datetime-local" name="vistoEm" value="${agora()}" max="${agora()}"></label>
+      <div class="campo"><span class="rotulo"><span id="rotulo-local">Último local visto</span><button type="button" class="link" id="usar-local">Usar minha localização</button></span>
         <div class="mapa form" id="mapa-relato"></div>
         <span class="suave pequeno" id="dica-local">Toque no mapa para marcar o ponto.</span></div>
       <label class="campo so-perdido"><span>Área de busca (<b id="raio-valor">10 km</b>)</span><input type="range" name="raioKm" min="2" max="30" value="10"></label>
       <label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="1000" placeholder="Coleira, cicatriz, comportamento…"></textarea></label>
-      <p class="erro" id="erro-relato"></p>
+      <p class="erro" id="erro-relato" role="alert"></p>
       <button class="btn bloco" id="publicar">Publicar alerta</button>
     </form>
     <div class="coluna c5">
@@ -571,11 +883,12 @@ ROTAS.relatar = async (args, params) => {
         <div class="cab"><h2>Como funciona</h2></div>
         <div class="lista pequeno">
           <p><b>1. Uma foto basta.</b> Identificamos cor, porte e padrão da pelagem.</p>
-          <p><b>2. Onde foi visto.</b> O ponto exato do tutor nunca aparece: no mapa público ele vira uma área de cerca de 500 m.</p>
-          <p><b>3. Aviso automático.</b> Quando surge um animal parecido no raio, o tutor recebe um aviso no e-mail da conta.</p>
+          <p><b>2. Onde foi visto.</b> O ponto exato de quem publica nunca aparece: no mapa público ele vira uma área de cerca de 500 m.</p>
+          <p><b>3. Aviso automático.</b> Quando surge um animal parecido no raio, o tutor recebe um aviso no PetTrack e no e-mail da conta.</p>
         </div>
       </section>
-      <p class="nota">Publicando como <b>${esc(sessao().email)}</b>. Seu e-mail não aparece para ninguém.</p>
+      <p class="nota">Publicando como <b>${esc(estado.usuario.nome)}</b>. Seu e-mail não aparece para ninguém.</p>
+      <p class="nota" id="xp-relato"></p>
     </div>`;
 
   const form = $('#f-relato');
@@ -599,6 +912,11 @@ ROTAS.relatar = async (args, params) => {
   };
   mapa.on('click', e => marcar(e.latlng.lat, e.latlng.lng, 'Ponto marcado no mapa.'));
 
+  progresso().then(p => {
+    if (!p) return;
+    $('#xp-relato').innerHTML = `${icoPeq(ico.trofeu)} Relatos rendem <b>+${p.pontos.RELATO} XP</b> e avistamentos <b>+${p.pontos.AVISTAMENTO} XP</b> nas suas conquistas.`;
+  }).catch(() => {});
+
   const aplicarTipo = () => {
     $$('#abas-tipo a').forEach(a => a.classList.toggle('ativo', a.dataset.t === tipo));
     $('#abas-tipo .ativo')?.classList.toggle('perdido', tipo === 'perdido');
@@ -606,23 +924,15 @@ ROTAS.relatar = async (args, params) => {
     $$('.so-encontrado', form).forEach(e => e.classList.toggle('oculto', tipo !== 'encontrado'));
     $('#titulo-relato').textContent = {perdido: 'Informar desaparecimento', encontrado: 'Informar animal encontrado', avistamento: 'Informar avistamento'}[tipo];
     $('#rotulo-local').textContent = tipo === 'perdido' ? 'Último local visto' : 'Onde você viu o animal';
-    $('#publicar').textContent = tipo === 'perdido' ? 'Publicar alerta' : tipo === 'encontrado' ? 'Publicar e procurar o tutor' : 'Registrar avistamento';
+    $('#publicar').textContent = tipo === 'perdido' ? 'Publicar alerta de desaparecimento' : tipo === 'encontrado' ? 'Publicar e procurar o tutor' : 'Registrar avistamento';
     desenharPonto(false);
   };
 
-  const mostrarFoto = src => {
-    const area = $('#area-foto');
-    $('img', area)?.remove();
-    const img = document.createElement('img');
-    img.src = src;
-    img.alt = 'Foto escolhida';
-    area.prepend(img);
-  };
   $('#foto').addEventListener('change', async () => {
     const f = $('#foto').files[0];
     if (!f) return;
     fotoArquivo = f;
-    mostrarFoto(URL.createObjectURL(f));
+    mostrarFotoEm($('#area-foto'), URL.createObjectURL(f));
     const fd = new FormData();
     fd.append('foto', f);
     try {
@@ -635,25 +945,26 @@ ROTAS.relatar = async (args, params) => {
     } catch (e) { }
   });
 
-  const usarPet = async p => {
-    if (!p) return;
+  const usarPet = p => {
+    petEscolhido = p || null;
+    if (!p) {
+      if (!fotoArquivo) $('#area-foto img')?.remove();
+      return;
+    }
     form.nomePet.value = p.nome || '';
     form.especie.value = p.especie || 'CACHORRO';
     form.porte.value = p.porte || '';
-    form.descricao.value = [p.cores && `Cores: ${p.cores}`, p.sinais].filter(Boolean).join('. ');
-    if (p.foto) {
-      fotoArquivo = await dataUrlParaArquivo(p.foto, 'pet.jpg');
-      mostrarFoto(p.foto);
-    }
+    form.descricao.value = [p.raca, p.cores && `Cores: ${p.cores}`, p.sinais].filter(Boolean).join('. ');
+    if (p.fotoUrl && !fotoArquivo) mostrarFotoEm($('#area-foto'), p.fotoUrl);
   };
-  $('#pet-cadastrado').addEventListener('change', e => usarPet(pets.find(p => p.id === e.target.value)));
+  $('#pet-cadastrado').addEventListener('change', e => usarPet(pets.find(p => String(p.id) === e.target.value)));
   if (petInicial) { $('#pet-cadastrado').value = petInicial.id; usarPet(petInicial); }
 
   form.raioKm.addEventListener('input', () => { $('#raio-valor').textContent = form.raioKm.value + ' km'; desenharPonto(false); });
   form.raioKm.addEventListener('change', () => desenharPonto(true));
-  $('#usar-local').onclick = e => {
-    e.preventDefault();
+  $('#usar-local').onclick = () => {
     if (!navigator.geolocation) { $('#dica-local').textContent = 'Seu navegador não informa a localização. Marque no mapa.'; return; }
+    $('#dica-local').textContent = 'Buscando sua localização…';
     navigator.geolocation.getCurrentPosition(
       p => marcar(p.coords.latitude, p.coords.longitude, 'Usando a localização do seu aparelho.'),
       () => $('#dica-local').textContent = 'Não foi possível obter sua localização. Marque o ponto no mapa.');
@@ -663,31 +974,32 @@ ROTAS.relatar = async (args, params) => {
     e.preventDefault();
     const erro = $('#erro-relato');
     erro.textContent = '';
-    if (!fotoArquivo) { erro.textContent = 'Adicione uma foto do animal.'; return; }
+    const usarFotoDoPet = tipo === 'perdido' && petEscolhido?.fotoUrl && !fotoArquivo;
+    if (!fotoArquivo && !usarFotoDoPet) { erro.textContent = 'Adicione uma foto do animal.'; return; }
     if (!ponto) { erro.textContent = 'Marque no mapa onde o animal foi visto.'; return; }
+    if (form.vistoEm.value && new Date(form.vistoEm.value) > new Date(Date.now() + 60000)) { erro.textContent = 'A data não pode estar no futuro.'; return; }
     const fd = new FormData();
     fd.append('tipo', tipo === 'perdido' ? 'PERDIDO' : 'ENCONTRADO');
-    fd.append('foto', fotoArquivo);
-    fd.append('latitude', ponto[0].toFixed(6));
-    fd.append('longitude', ponto[1].toFixed(6));
-    fd.append('contato', sessao().email);
-    fd.append('especie', form.especie.value);
-    if (form.porte.value) fd.append('porte', form.porte.value);
-    if (form.descricao.value.trim()) fd.append('descricao', form.descricao.value.trim());
-    if (form.vistoEm.value) fd.append('vistoEm', new Date(form.vistoEm.value).toISOString());
-    if (tipo === 'perdido') {
-      if (form.nomePet.value.trim()) fd.append('nomePet', form.nomePet.value.trim());
-      fd.append('raioKm', form.raioKm.value);
-    } else {
-      fd.append('situacao', tipo === 'avistamento' ? 'VI_PASSANDO' : form.situacao.value);
-    }
     const botao = $('#publicar');
     botao.disabled = true;
     botao.textContent = 'Analisando a foto…';
     try {
+      if (fotoArquivo) fd.append('foto', fotoArquivo.size > 3_000_000 ? await reduzirFoto(fotoArquivo) : fotoArquivo);
+      if (tipo === 'perdido' && petEscolhido) fd.append('animalId', petEscolhido.id);
+      fd.append('latitude', ponto[0].toFixed(6));
+      fd.append('longitude', ponto[1].toFixed(6));
+      fd.append('especie', form.especie.value);
+      if (form.porte.value) fd.append('porte', form.porte.value);
+      if (form.descricao.value.trim()) fd.append('descricao', form.descricao.value.trim());
+      if (form.vistoEm.value) fd.append('vistoEm', new Date(form.vistoEm.value).toISOString());
+      if (tipo === 'perdido') {
+        if (form.nomePet.value.trim()) fd.append('nomePet', form.nomePet.value.trim());
+        fd.append('raioKm', form.raioKm.value);
+      } else {
+        fd.append('situacao', tipo === 'avistamento' ? 'VI_PASSANDO' : form.situacao.value);
+      }
       const {relato, matches} = await api('/api/relatos', {method: 'POST', body: fd});
-      guardarMeuRelato(relato.id);
-      registrarAtividade(tipo === 'avistamento' ? 'avistamento' : 'relato');
+      estado.progresso = null;
       aviso(matches.length ? `${matches.length} animal(is) parecido(s) por perto.` : 'Publicado! Avisamos quando surgir um animal parecido.');
       location.hash = '#/buscar/' + relato.id;
     } catch (err) {
@@ -699,285 +1011,494 @@ ROTAS.relatar = async (args, params) => {
   aplicarTipo();
 };
 
-/* ---------- Perfil de um relato ---------- */
+/* ---------- Ficha pública de um relato ---------- */
 ROTAS.animal = async (args) => {
-  const tela = moldura({secao: 'mapa', subtitulo: 'Perfis de animais', largo: true});
+  const tela = moldura({secao: 'mapa', titulo: 'Ficha do registro', subtitulo: 'Perfis de animais', largo: true});
   const r = await api('/api/relatos/' + Number(args[0]));
-  const meu = ehMeu(r.id);
   const c = classe(r);
+  const pode = r.meu && r.status === 'ATIVO';
   tela.innerHTML = `
-    <div class="titulo-tela c12"><div><h1>${esc(nomeDe(r))}</h1><p>${ROTULO[c]} ${haQuanto(r.vistoEm)} · ficha pública do registro</p></div></div>
+    <div class="titulo-tela c12"><div><h1>${esc(nomeDe(r))}</h1><p>${ROTULO[c]} ${haQuanto(r.vistoEm)} · ficha pública do registro</p></div>
+      <button class="btn mini branco" id="compartilhar">${ico.compartilhar} Compartilhar</button></div>
     <section class="cartao c6"><img class="foto-grande" src="${r.fotoUrl}" alt="Foto principal de ${esc(nomeDe(r))}"></section>
     <section class="cartao c6">
       <div class="cab" style="align-items:flex-start;margin-bottom:0"><div><h2 style="font-size:20px">${esc(nomeDe(r))}</h2>
-        <p class="suave pequeno">${esc(ESPECIE[r.especie])} · ID <span class="mono">${idPublico(r.id)}</span></p></div>${seloRelato(r)}</div>
+        <p class="suave pequeno">${esc(ESPECIE[r.especie])} · ID <span class="mono">${idPublico(r.id)}</span>${r.meu ? ' · <b>publicado por você</b>' : ''}</p></div>${seloRelato(r)}</div>
       <div class="ficha">
         <div><span>Espécie</span><b>${esc(ESPECIE[r.especie])}</b></div>
         <div><span>Porte</span><b>${r.porte ? PORTE[r.porte] : 'Não informado'}</b></div>
         <div><span>Cores</span><b>${esc(maiuscula((r.cores || []).join(' e ')) || '–')}</b></div>
         <div><span>Pelagem</span><b>${esc(maiuscula(r.padrao) || '–')}</b></div>
-        <div><span>${c === 'perdido' ? 'Visto pela última vez' : 'Visto em'}</span><b>${new Date(r.vistoEm).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})}</b></div>
+        <div><span>${c === 'perdido' ? 'Visto pela última vez' : 'Visto em'}</span><b>${dataHora(r.vistoEm)}</b></div>
         <div><span>Local</span><b>${r.localAproximado ? 'Área de ≈ 500 m' : 'Ponto informado'}</b></div>
       </div>
       <h3 style="font-size:14px;margin-bottom:4px">Características e sinais</h3>
       <p class="pequeno">${esc(r.descricao) || '<span class="suave">Sem descrição.</span>'}</p>
-      <div class="contato-protegido">${ico.cadeado}<div><b>Contato protegido</b><p class="suave">${c === 'perdido' ? 'Viu este pet? Registre um avistamento e o PetTrack avisa o tutor.' : 'Se este é o seu pet, cadastre o desaparecimento: o PetTrack avisa quem encontrou.'}</p></div></div>
+      <div class="contato-protegido">${ico.cadeado}<div><b>Contato protegido</b><p class="suave">${c === 'perdido' ? 'Viu este pet? Registre um avistamento e o PetTrack avisa o tutor.' : 'Se este é o seu pet, cadastre o desaparecimento: o PetTrack avisa quem encontrou e abre uma conversa entre vocês.'}</p></div></div>
       <div class="linha-botoes">
         <a class="btn" href="#/buscar/${r.id}">Correspondências</a>
-        ${c === 'perdido' ? `<a class="btn claro" href="#/relatar/avistamento">Informar avistamento</a>` : `<a class="btn claro" href="#/relatar/perdido">É o meu pet</a>`}
+        ${r.meu ? '' : c === 'perdido' ? `<a class="btn claro" href="#/relatar/avistamento">Informar avistamento</a>` : `<a class="btn claro" href="#/relatar/perdido">É o meu pet</a>`}
       </div>
-      ${meu && r.status === 'ATIVO' ? `<button class="btn bloco branco" id="encerrar" style="margin-top:8px">${c === 'perdido' ? 'Meu pet voltou para casa' : 'Encerrar este registro'}</button>` : ''}
+      ${pode ? `<button class="btn bloco branco" id="encerrar" style="margin-top:8px">${c === 'perdido' ? 'Meu pet voltou para casa' : 'Encerrar este registro'}</button>` : ''}
+      ${!r.meu && r.status !== 'REMOVIDO' ? `<button class="link pequeno" id="denunciar" style="margin-top:12px;color:var(--suave)">${icoPeq(ico.bandeira, 12)} Denunciar este registro</button>` : ''}
+      <div class="mapa" id="mapa-ficha" style="margin-top:14px"></div>
     </section>`;
+  const mapa = novoMapa('mapa-ficha', {zoomControl: false});
+  marcador(r).addTo(mapa);
+  if (r.localAproximado) L.circle([r.latitude, r.longitude], {radius: 350, color: '#c62828', weight: 1, dashArray: '3 4', fillOpacity: .06}).addTo(mapa);
+  mapa.setView([r.latitude, r.longitude], 14);
+
+  $('#compartilhar').onclick = async () => {
+    const url = location.origin + '/#/animal/' + r.id;
+    const texto = c === 'perdido' ? `Ajude a encontrar ${nomeDe(r)} no PetTrack` : `Animal ${ROTULO[c].toLowerCase()} no PetTrack`;
+    try {
+      if (navigator.share) await navigator.share({title: texto, url});
+      else { await navigator.clipboard.writeText(url); aviso('Link copiado.'); }
+    } catch (e) { }
+  };
   const encerrar = $('#encerrar');
   if (encerrar) encerrar.onclick = async () => {
     encerrar.disabled = true;
-    await api(`/api/relatos/${r.id}/encerrar`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({reencontrado: c === 'perdido'})});
-    if (c === 'perdido') registrarAtividade('confirmacao');
-    aviso(c === 'perdido' ? 'Que alegria! O alerta saiu do mapa.' : 'Registro encerrado.');
-    rotear();
+    try {
+      await api(`/api/relatos/${r.id}/encerrar`, json('POST', {reencontrado: c === 'perdido'}));
+      estado.progresso = null;
+      aviso(c === 'perdido' ? 'Que alegria! O alerta saiu do mapa.' : 'Registro encerrado.');
+      rotear();
+    } catch (e) { aviso(e.message); encerrar.disabled = false; }
   };
+  const denunciar = $('#denunciar');
+  if (denunciar) denunciar.onclick = () => abrirDenuncia(r);
 };
 
-/* ---------- Pets cadastrados (no aparelho) ---------- */
-ROTAS.pet = async (args) => {
-  const tela = moldura({secao: 'painel', subtitulo: 'Perfis de animais', largo: true});
-  const pets = meusPets();
-  const id = args[0] || 'novo';
-  const p = pets.find(x => x.id === id);
-  const abas = `<div class="titulo-tela c12"><div><h1>Cadastro e perfil</h1><p>Consulte a ficha do pet ou cadastre um novo animal.</p></div></div>
-    <div class="abas c12"><a href="#/pet/${esc(p?.id || pets[0]?.id || 'novo')}" class="${id !== 'novo' ? 'ativo' : ''}">Perfil do animal</a><a href="#/pet/novo" class="${id === 'novo' ? 'ativo' : ''}">Cadastrar pet</a></div>`;
-
-  if (id !== 'novo' && p) {
-    tela.innerHTML = abas + `
-      <section class="cartao c6">${p.foto ? `<img class="foto-grande" src="${p.foto}" alt="Foto de ${esc(p.nome)}">` : `<div class="foto-grande sem-foto">${ico.pata}</div>`}</section>
-      <section class="cartao c6">
-        <div class="cab" style="align-items:flex-start;margin-bottom:0"><div><h2 style="font-size:20px">${esc(p.nome)}</h2>
-          <p class="suave pequeno">${esc(p.raca || ESPECIE[p.especie])}</p></div><span class="selo verde">Em casa</span></div>
-        <div class="ficha">
-          <div><span>Espécie</span><b>${esc(ESPECIE[p.especie])}</b></div>
-          <div><span>Porte</span><b>${p.porte ? PORTE[p.porte] : '–'}</b></div>
-          <div><span>Idade</span><b>${esc(p.idade || '–')}</b></div>
-          <div><span>Sexo</span><b>${esc(p.sexo || '–')}</b></div>
-          <div><span>Cores</span><b>${esc(p.cores || '–')}</b></div>
-          <div><span>Microchip</span><b class="mono">${esc(p.microchip || '–')}</b></div>
-        </div>
-        <h3 style="font-size:14px;margin-bottom:4px">Características e sinais</h3>
-        <p class="pequeno">${esc(p.sinais) || '<span class="suave">Sem sinais registrados.</span>'}</p>
-        <div class="linha-botoes" style="margin-top:14px">
-          <a class="btn vermelho" href="#/relatar/perdido?pet=${esc(p.id)}">Perdi este pet</a>
-          <button class="btn branco" id="remover-pet">Remover</button>
-        </div>
-        <p class="nota" style="margin-top:12px">Esta ficha fica salva só neste aparelho até o cadastro de animais chegar ao servidor.</p>
-      </section>`;
-    $('#remover-pet').onclick = () => {
-      guardado.gravar('pt.pets', meusPets().filter(x => x.id !== p.id));
-      aviso('Pet removido deste aparelho.');
-      location.hash = '#/painel';
+async function abrirDenuncia(r) {
+  if (!logado()) {
+    guardado.gravar('pt.depoisDoLogin', location.hash);
+    location.hash = '#/entrar';
+    return;
+  }
+  const motivos = await api('/api/moderacao/motivos');
+  dialogo(`
+    <form class="form" id="f-denuncia">
+      <div class="cab" style="margin:0"><h2>Denunciar ${idPublico(r.id)}</h2><button type="button" class="link" data-fechar>Cancelar</button></div>
+      <p class="suave pequeno">A moderação analisa e, se confirmar, remove o registro. Quem publicou não sabe quem denunciou.</p>
+      <div class="opcoes">${motivos.map((m, i) => `<label><input type="radio" name="motivo" value="${m.id}" ${i === 0 ? 'checked' : ''}>${esc(m.texto)}</label>`).join('')}</div>
+      <label class="campo"><span>Detalhes (opcional)</span><textarea name="detalhe" maxlength="500" placeholder="Conte o que viu de errado"></textarea></label>
+      <p class="erro" id="erro-denuncia"></p>
+      <button class="btn vermelho bloco">Enviar denúncia</button>
+    </form>`, (f, fechar) => {
+    $('[data-fechar]', f).onclick = fechar;
+    $('#f-denuncia', f).onsubmit = async e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target));
+      try {
+        await api(`/api/relatos/${r.id}/denunciar`, json('POST', {motivo: d.motivo, detalhe: d.detalhe}));
+        fechar();
+        aviso('Denúncia enviada. Obrigado por cuidar da comunidade.');
+      } catch (err) { $('#erro-denuncia', f).textContent = err.message; }
     };
+  });
+}
+
+/* ---------- Perfis de animais (cadastro no servidor) ---------- */
+const formularioPet = (p = {}) => `
+  <label class="foto-envio" id="area-foto-pet">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="Foto de ${esc(p.nome)}">` : ''}${ico.camera}<b>Foto principal</b><span>Uma foto nítida, de corpo inteiro, ajuda o reconhecimento.</span>
+    <input type="file" accept="image/*" id="foto-pet"></label>
+  <div class="duas-colunas">
+    <label class="campo"><span>Nome</span><input name="nome" required maxlength="60" value="${esc(p.nome)}"></label>
+    <label class="campo"><span>Espécie</span><select name="especie">${Object.entries({CACHORRO: 'Cachorro', GATO: 'Gato', OUTRO: 'Outro'}).map(([v, t]) => `<option value="${v}" ${p.especie === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="campo"><span>Raça</span><input name="raca" maxlength="60" placeholder="SRD, Poodle…" value="${esc(p.raca)}"></label>
+    <label class="campo"><span>Porte</span><select name="porte"><option value="">Não sei</option>${Object.entries(PORTE).map(([v, t]) => `<option value="${v}" ${p.porte === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="campo"><span>Idade</span><input name="idade" maxlength="30" placeholder="3 anos" value="${esc(p.idade)}"></label>
+    <label class="campo"><span>Sexo</span><select name="sexo"><option value="">–</option>${['Macho', 'Fêmea'].map(s => `<option ${p.sexo === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label class="campo"><span>Cores</span><input name="cores" maxlength="80" placeholder="Dourado e creme" value="${esc(p.cores)}"></label>
+    <label class="campo"><span>Microchip</span><input name="microchip" maxlength="30" inputmode="numeric" value="${esc(p.microchip)}"></label>
+  </div>
+  <label class="campo"><span>Características e sinais</span><textarea name="sinais" maxlength="600" placeholder="Manchas, cicatrizes, coleira…">${esc(p.sinais)}</textarea></label>
+  <p class="erro" id="erro-pet" role="alert"></p>`;
+
+function ligarFormularioPet(form, aoSalvar) {
+  let foto = null;
+  $('#foto-pet', form).onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      foto = await reduzirFoto(f);
+      mostrarFotoEm($('#area-foto-pet', form), URL.createObjectURL(foto));
+    } catch (err) { $('#erro-pet', form).textContent = err.message; }
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    fd.delete('foto');
+    if (!String(fd.get('nome') || '').trim()) { $('#erro-pet', form).textContent = 'Dê um nome ao pet.'; return; }
+    if (foto) fd.append('foto', foto);
+    const botao = $('button:not([type=button])', form);
+    botao.disabled = true;
+    try {
+      await aoSalvar(fd);
+    } catch (err) { $('#erro-pet', form).textContent = err.message; botao.disabled = false; }
+  };
+}
+
+ROTAS.pet = async (args) => {
+  const tela = moldura({secao: 'pet', titulo: 'Perfis de animais', subtitulo: 'Seus pets cadastrados', largo: true});
+  const id = args[0];
+  const cabecalho = (ativo) => `<div class="titulo-tela c12"><div><h1>Cadastro e perfil dos animais</h1><p>Mantenha a ficha do seu pet pronta: se ele sumir, o alerta sai em um toque.</p></div>
+    <a class="btn mini" href="#/pet/novo">+ Cadastrar novo pet</a></div>
+    <div class="abas c12"><a href="#/pet" class="${ativo === 'lista' ? 'ativo' : ''}">Meus pets</a><a href="#/pet/novo" class="${ativo === 'novo' ? 'ativo' : ''}">Cadastrar pet</a></div>`;
+
+  if (!id) {
+    const pets = await api('/api/animais');
+    tela.innerHTML = cabecalho('lista') + (pets.length ? `<div class="grade-pets c12">${pets.map(p => `
+      <a class="cartao cartao-pet" href="#/pet/${p.id}">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
+        <div class="topo-item" style="display:flex;justify-content:space-between;gap:6px;align-items:center"><b>${esc(p.nome)}</b>${p.perdido ? '<span class="selo vermelho">Perdido</span>' : '<span class="selo verde">Em casa</span>'}</div>
+        <span class="suave pequeno">${esc([p.raca || ESPECIE[p.especie], p.idade].filter(Boolean).join(' · '))}</span></a>`).join('')}</div>`
+      : `<section class="cartao vazio c12"><span style="width:40px;color:var(--primaria-texto)">${ico.pata}</span><b style="color:var(--texto)">Nenhum pet cadastrado ainda</b>
+          <p>Com a ficha pronta, se o seu pet sumir o alerta sai com foto e descrição em segundos.</p><a class="btn" href="#/pet/novo">Cadastrar meu primeiro pet</a></section>`);
     return;
   }
 
-  tela.innerHTML = abas + `
-    <form class="cartao form c7" id="f-pet">
-      <label class="foto-envio" id="area-foto-pet">${ico.camera}<b>Foto principal</b><span>Uma foto nítida, de corpo inteiro, ajuda o reconhecimento.</span>
-        <input type="file" accept="image/*" id="foto-pet"></label>
-      <div class="duas-colunas">
-        <label class="campo"><span>Nome</span><input name="nome" required maxlength="40"></label>
-        <label class="campo"><span>Espécie</span><select name="especie"><option value="CACHORRO">Cachorro</option><option value="GATO">Gato</option></select></label>
-        <label class="campo"><span>Raça</span><input name="raca" maxlength="40" placeholder="SRD, Poodle…"></label>
-        <label class="campo"><span>Porte</span><select name="porte"><option value="">Não sei</option><option value="PEQUENO">Pequeno</option><option value="MEDIO">Médio</option><option value="GRANDE">Grande</option></select></label>
-        <label class="campo"><span>Idade</span><input name="idade" maxlength="20" placeholder="3 anos"></label>
-        <label class="campo"><span>Sexo</span><select name="sexo"><option value="">–</option><option>Macho</option><option>Fêmea</option></select></label>
-        <label class="campo"><span>Cores</span><input name="cores" maxlength="60" placeholder="Dourado e creme"></label>
-        <label class="campo"><span>Microchip</span><input name="microchip" maxlength="20" inputmode="numeric"></label>
+  if (id === 'novo') {
+    tela.innerHTML = cabecalho('novo') + `
+      <form class="cartao form c7" id="f-pet" novalidate>${formularioPet()}<button class="btn bloco">Salvar pet</button></form>
+      <div class="coluna c5"><p class="nota">Ter o pet cadastrado deixa o alerta pronto: se ele sumir, é só tocar em “Perdi este pet” e a foto e a ficha já vão preenchidas.</p>
+        <p class="nota">A ficha é particular: só você vê. Ela só aparece para outras pessoas se você publicar um alerta.</p></div>`;
+    ligarFormularioPet($('#f-pet'), async fd => {
+      const novo = await api('/api/animais', {method: 'POST', body: fd});
+      estado.progresso = null;
+      aviso(`${novo.nome} foi cadastrado.`);
+      location.hash = '#/pet/' + novo.id;
+    });
+    return;
+  }
+
+  const p = await api('/api/animais/' + Number(id));
+  if (args[1] === 'editar') {
+    tela.innerHTML = cabecalho('') + `
+      <form class="cartao form c7" id="f-pet" novalidate><h2 style="font-size:17px">Editar ${esc(p.nome)}</h2>${formularioPet(p)}
+        <div class="linha-botoes"><a class="btn branco" href="#/pet/${p.id}">Cancelar</a><button class="btn">Salvar alterações</button></div></form>`;
+    ligarFormularioPet($('#f-pet'), async fd => {
+      await api('/api/animais/' + p.id, {method: 'PUT', body: fd});
+      aviso('Ficha atualizada.');
+      location.hash = '#/pet/' + p.id;
+    });
+    return;
+  }
+
+  tela.innerHTML = cabecalho('') + `
+    <section class="cartao c6">${p.fotoUrl ? `<img class="foto-grande" src="${p.fotoUrl}" alt="Foto de ${esc(p.nome)}">` : `<div class="foto-grande sem-foto">${ico.pata}</div>`}</section>
+    <section class="cartao c6">
+      <div class="cab" style="align-items:flex-start;margin-bottom:0"><div><h2 style="font-size:20px">${esc(p.nome)}</h2>
+        <p class="suave pequeno">${esc([ESPECIE[p.especie], p.raca].filter(Boolean).join(' · '))} · cadastrado em ${new Date(p.criadoEm).toLocaleDateString('pt-BR')}</p></div>
+        ${p.perdido ? '<span class="selo vermelho">Desaparecido · Alerta aberto</span>' : '<span class="selo verde">Em casa</span>'}</div>
+      <div class="ficha">
+        <div><span>Espécie</span><b>${esc(ESPECIE[p.especie])}</b></div>
+        <div><span>Porte</span><b>${p.porte ? PORTE[p.porte] : '–'}</b></div>
+        <div><span>Idade</span><b>${esc(p.idade || '–')}</b></div>
+        <div><span>Sexo</span><b>${esc(p.sexo || '–')}</b></div>
+        <div><span>Cores</span><b>${esc(p.cores || '–')}</b></div>
+        <div><span>Microchip</span><b class="mono">${esc(p.microchip || '–')}</b></div>
       </div>
-      <label class="campo"><span>Características e sinais</span><textarea name="sinais" maxlength="600" placeholder="Manchas, cicatrizes, coleira…"></textarea></label>
-      <p class="erro" id="erro-pet"></p>
-      <button class="btn bloco">Salvar pet</button>
-    </form>
-    <div class="coluna c5"><p class="nota">Ter o pet cadastrado deixa o alerta pronto: se ele sumir, é só tocar em “Perdi este pet” e a foto e a ficha já vão preenchidas.</p>
-      <p class="nota demo"><b>Prévia:</b> por enquanto a ficha fica salva só neste aparelho. O servidor ainda não tem o cadastro de animais.</p></div>`;
-  let foto = null;
-  $('#foto-pet').onchange = async e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    foto = await reduzirFoto(f);
-    const area = $('#area-foto-pet');
-    $('img', area)?.remove();
-    area.insertAdjacentHTML('afterbegin', `<img src="${foto}" alt="Foto do pet">`);
-  };
-  $('#f-pet').onsubmit = e => {
-    e.preventDefault();
-    const d = Object.fromEntries(new FormData(e.target));
-    if (!d.nome.trim()) { $('#erro-pet').textContent = 'Dê um nome ao pet.'; return; }
-    const novo = {...d, id: 'p' + Date.now().toString(36), foto};
-    if (!guardado.gravar('pt.pets', [...meusPets(), novo])) { $('#erro-pet').textContent = 'Sem espaço no aparelho. Tente uma foto menor.'; return; }
-    registrarAtividade('pet');
-    aviso(`${d.nome} foi cadastrado.`);
-    location.hash = '#/pet/' + novo.id;
+      <h3 style="font-size:14px;margin-bottom:4px">Características e sinais</h3>
+      <p class="pequeno">${esc(p.sinais) || '<span class="suave">Sem sinais registrados.</span>'}</p>
+      <div class="linha-botoes" style="margin-top:14px">
+        ${p.perdido ? `<a class="btn" href="#/buscar/${p.alertaId}">Ver correspondências</a><a class="btn claro" href="#/animal/${p.alertaId}">Ver alerta</a>`
+          : `<a class="btn vermelho" href="#/relatar/perdido?pet=${p.id}">${ico.sino} Perdi este pet</a>`}
+        <a class="btn branco" href="#/pet/${p.id}/editar">${ico.lapis} Editar</a>
+      </div>
+      <button class="link pequeno" id="remover-pet" style="margin-top:12px;color:var(--vermelho-texto)">Remover este pet</button>
+      <p class="nota" style="margin-top:12px">Esta ficha é particular. Só a foto e os dados do alerta ficam públicos quando você avisa que ele sumiu.</p>
+    </section>`;
+  const remover = $('#remover-pet');
+  remover.onclick = async () => {
+    if (!remover.dataset.confirmar) {
+      remover.dataset.confirmar = '1';
+      remover.textContent = `Toque de novo para remover ${p.nome} de vez`;
+      return;
+    }
+    try {
+      await api('/api/animais/' + p.id, {method: 'DELETE'});
+      aviso(`${p.nome} foi removido.`);
+      location.hash = '#/pet';
+    } catch (e) { aviso(e.message); }
   };
 };
 
 /* ---------- Meu painel ---------- */
+function linkDoAviso(n) {
+  if (n.conversaId) return '#/conversas/' + n.conversaId;
+  if (n.matchId && n.relatoId) return '#/buscar/' + n.relatoId;
+  if (n.relatoId) return '#/animal/' + n.relatoId;
+  return null;
+}
+
 ROTAS.painel = async () => {
-  const s = sessao();
-  const tela = moldura({secao: 'painel', subtitulo: s.nome, acao: `<a class="btn pilula claro" href="#/admin">${ico.escudo.replace('<svg', '<svg width="13" height="13"')} Moderação</a>`, largo: true});
-  const pets = meusPets();
+  const u = estado.usuario;
+  const tela = moldura({secao: 'painel', titulo: 'Meu painel', subtitulo: u.nome,
+    acao: u.moderador ? `<a class="btn pilula claro" href="#/admin">${icoPeq(ico.escudo)} Moderação</a>` : '', largo: true});
   tela.innerHTML = `
-    <div class="titulo-tela c12"><div><h1>Meu painel</h1><p>Pets, ocorrências e alertas recentes.</p></div><a class="btn mini" href="#/pet/novo">+ Novo pet</a></div>
-    <div class="coluna c6">
-      <section class="cartao"><div class="cab"><h2>Notificações</h2><span id="qtd-avisos"></span></div><div class="lista" id="avisos"><p class="carregando">Carregando…</p></div></section>
-      <section class="cartao"><div class="cab"><h2>Meus animais</h2><a href="#/pet/novo">Cadastrar</a></div>
-        <div class="lista">${pets.length ? pets.map(p => `
-          <div class="item">${p.foto ? `<img src="${p.foto}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
-            <div><b>${esc(p.nome)}</b><p class="meta">${esc([p.raca || ESPECIE[p.especie], p.idade].filter(Boolean).join(' · '))}</p><a href="#/pet/${esc(p.id)}">Ver perfil</a></div></div>`).join('')
-          : `<p class="suave pequeno">Cadastre seus pets para avisar mais rápido se um deles sumir.</p>`}</div></section>
+    <div class="titulo-tela c12"><div><h1>Meu painel e notificações</h1><p>Gerencie seus animais, acompanhe ocorrências e responda alertas da vizinhança.</p></div><a class="btn mini" href="#/pet/novo">+ Novo animal</a></div>
+    <div class="coluna c7">
+      <section class="cartao"><div class="cab"><h2>Meus animais cadastrados</h2><a href="#/pet">Ver todos</a></div><div class="lista grade" id="meus-pets"><p class="carregando">Carregando…</p></div></section>
+      <section class="cartao"><div class="cab"><h2>Minhas ocorrências</h2><a href="#/relatar">Nova</a></div><div class="lista" id="ocorrencias"><p class="carregando">Carregando…</p></div></section>
     </div>
-    <div class="coluna c6">
-      <section class="cartao"><div class="cab"><h2>Minhas ocorrências</h2></div><div class="lista" id="ocorrencias"><p class="carregando">Carregando…</p></div></section>
+    <div class="coluna c5">
+      <section class="cartao"><div class="cab"><h2>Notificações recentes</h2><button class="link pequeno" id="ler-todas">Marcar como lidas</button></div><div class="lista" id="avisos"><p class="carregando">Carregando…</p></div></section>
+      <section class="cartao"><div class="cab"><h2>Mensagens diretas</h2><a href="#/conversas">Abrir</a></div><div class="lista" id="conversas-resumo"><p class="carregando">Carregando…</p></div></section>
       <a class="cartao" href="#/conquistas" style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center">
-        <span class="logo">${ico.trofeu}</span><div style="flex:1"><b>Níveis e conquistas</b><p class="suave pequeno" id="resumo-xp"></p></div><span class="suave">›</span></a>
-      <section class="cartao"><div class="cab"><h2>Mensagens diretas</h2><span class="selo demo">Em breve</span></div>
-        <p class="suave pequeno">Conversas dentro do PetTrack, sem expor seu telefone ou e-mail. Enquanto isso, os avisos chegam no e-mail da conta.</p></section>
+        <span class="logo">${ico.trofeu}</span><div style="flex:1"><b>Níveis e conquistas</b><p class="suave pequeno" id="resumo-xp">Carregando…</p></div><span class="suave">›</span></a>
+      <section class="cartao"><div class="cab"><h2>Aparência</h2><span class="suave pequeno">10 opções de cores</span></div>${botoesTema('grandes')}</section>
+      <form class="cartao form" id="f-perfil"><div class="cab" style="margin:0"><h2>Meus dados</h2><span class="suave pequeno">${esc(u.email)}</span></div>
+        <div class="duas-colunas"><label class="campo"><span>Nome</span><input name="nome" maxlength="80" value="${esc(u.nome)}" required></label>
+        <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" value="${esc(u.bairro || '')}" placeholder="Usado no ranking"></label></div>
+        <button class="btn mini branco">Salvar dados</button></form>
       <button class="btn branco" id="sair">${ico.sair} Sair da conta</button>
     </div>`;
-  $('#sair').onclick = () => { guardado.gravar('pt.sessao', null); location.hash = '#/inicio'; };
-  $('#resumo-xp').textContent = (() => { const x = progresso([]); return `Nível ${x.nivel} · ${num(x.xp)} XP`; })();
+  ligarTemas(tela);
+  $('#sair').onclick = async () => {
+    try { await api('/api/auth/sair', {method: 'POST'}); } catch (e) { }
+    estado.usuario = null;
+    estado.progresso = null;
+    aviso('Você saiu da conta.');
+    location.hash = '#/inicio';
+  };
+  $('#f-perfil').onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.target));
+    try {
+      estado.usuario = await api('/api/usuarios/eu', json('PUT', {nome: d.nome, bairro: d.bairro}));
+      aviso('Dados salvos.');
+      rotear();
+    } catch (err) { aviso(err.message); }
+  };
 
-  api('/api/notificacoes?contato=' + encodeURIComponent(s.email)).then(lista => {
-    $('#qtd-avisos').innerHTML = lista.length ? `<span class="selo solido-verde">${lista.length} ${lista.length === 1 ? 'aviso' : 'avisos'}</span>` : '';
-    $('#avisos').innerHTML = lista.length ? lista.slice(0, 4).map(n => `
-      <div class="aviso-item ${n.matchId ? 'match' : ''}">
-        <b>${n.matchId ? ico.faisca + ' Possível correspondência' : ico.sino + ' Aviso'}</b>
+  const carregarAvisos = async () => {
+    const lista = await api('/api/notificacoes');
+    $('#avisos').innerHTML = lista.length ? lista.slice(0, 6).map(n => {
+      const link = linkDoAviso(n);
+      return `<div class="aviso-item ${n.matchId ? 'match' : ''} ${n.lida ? 'lido' : ''}">
+        <b>${n.conversaId ? ico.mensagem + ' Mensagem' : n.matchId ? ico.faisca + ' Possível correspondência' : ico.sino + ' Aviso'}${n.lida ? '' : '<span class="ponto" title="Não lida"></span>'}</b>
         <span>${esc(n.mensagem)}</span>
         <span class="suave">${haQuanto(n.enviadaEm)}</span>
-        ${n.matchId ? `<a href="#" data-match="${n.matchId}">Comparar fotos agora</a>` : ''}
-      </div>`).join('') : `<p class="suave pequeno">Nenhum aviso ainda. Quando surgir um animal parecido com o seu, ele aparece aqui.</p>`;
-  }).catch(e => $('#avisos').innerHTML = `<p class="erro">${esc(e.message)}</p>`);
-  $('#avisos').addEventListener('click', async e => {
-    const a = e.target.closest('[data-match]');
-    if (!a) return;
-    e.preventDefault();
-    const m = await api('/api/matches/' + a.dataset.match);
-    location.hash = '#/buscar/' + (ehMeu(m.encontrado.id) ? m.encontrado.id : m.perdido.id);
-  });
+        ${link ? `<a href="${link}">${n.conversaId ? 'Abrir conversa' : n.matchId ? 'Comparar fotos agora' : 'Ver registro'}</a>` : ''}
+      </div>`;
+    }).join('') : `<p class="suave pequeno">Nenhum aviso ainda. Quando surgir um animal parecido com o seu, ele aparece aqui e no seu e-mail.</p>`;
+  };
+  carregarAvisos().catch(e => $('#avisos').innerHTML = `<p class="erro">${esc(e.message)}</p>`);
+  $('#ler-todas').onclick = async () => {
+    await api('/api/notificacoes/lidas', {method: 'POST'}).catch(() => {});
+    await carregarAvisos().catch(() => {});
+    atualizarContadores();
+  };
 
-  const ids = meusRelatos();
-  const relatos = (await Promise.all(ids.slice(0, 12).map(id => api('/api/relatos/' + id).catch(() => null)))).filter(Boolean);
-  $('#ocorrencias').innerHTML = relatos.length ? relatos.map(r => {
+  progresso().then(p => { $('#resumo-xp').textContent = `Nível ${p.nivel.nivel} · ${p.nivel.titulo} · ${num(p.nivel.xp)} XP`; }).catch(() => {});
+
+  api('/api/conversas').then(lista => {
+    $('#conversas-resumo').innerHTML = lista.length ? lista.slice(0, 3).map(itemConversa).join('')
+      : `<p class="suave pequeno">Quando um tutor confirmar que um animal que você registrou pode ser o pet dele, vocês conversam por aqui, sem expor telefone ou e-mail.</p>`;
+  }).catch(() => {});
+
+  api('/api/animais').then(pets => {
+    $('#meus-pets').innerHTML = pets.length ? pets.slice(0, 4).map(p => `
+      <div class="item">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
+        <div><div class="topo-item"><b>${esc(p.nome)}</b>${p.perdido ? '<span class="selo vermelho">Perdido</span>' : ''}</div>
+          <p class="meta">${esc([p.raca || ESPECIE[p.especie], p.idade].filter(Boolean).join(' · '))}</p><a href="#/pet/${p.id}">Ver perfil</a></div></div>`).join('')
+      : `<p class="suave pequeno">Cadastre seus pets para avisar mais rápido se um deles sumir.</p>`;
+  }).catch(() => {});
+
+  const relatos = await api('/api/relatos/meus');
+  $('#ocorrencias').innerHTML = relatos.length ? relatos.slice(0, 8).map(r => {
     const c = classe(r);
     const titulo = {perdido: 'Desaparecimento', encontrado: 'Animal encontrado', avistado: 'Avistamento'}[c];
-    const estado = r.status === 'ATIVO' ? '<span class="selo">Aberta</span>' : '<span class="selo verde">Resolvida</span>';
+    const estadoR = r.status === 'ATIVO' ? '<span class="selo ambar">Aberta</span>' : r.status === 'REMOVIDO' ? '<span class="selo vermelho-claro">Removida</span>' : '<span class="selo verde">Resolvida</span>';
     return `<div class="ocorrencia">
-      <div class="topo-item"><b>${titulo}${r.nomePet ? ': ' + esc(r.nomePet) : ''}</b>${estado}</div>
-      <span class="meta">${esc(resumoRelato(r))} · ${haQuanto(r.vistoEm)}${c === 'perdido' ? ` · Raio: ${km(r.raioKm)} km` : ''}</span>
+      <div class="topo-item"><b>${titulo}${r.nomePet ? ': ' + esc(r.nomePet) : ''}</b>${estadoR}</div>
+      <span class="meta">${idPublico(r.id)} · ${esc(resumoRelato(r))} · ${haQuanto(r.vistoEm)}${c === 'perdido' ? ` · Raio: ${km(r.raioKm)} km` : ''}</span>
       ${r.status === 'ATIVO' ? `<div class="linha-botoes"><a class="btn mini" href="#/buscar/${r.id}">Ver correspondências</a><a class="btn mini claro" href="#/animal/${r.id}">${c === 'perdido' ? 'Marcar encontrado' : 'Abrir'}</a></div>` : ''}
     </div>`;
   }).join('') : `<p class="suave pequeno">Você ainda não registrou nada.</p><a class="btn mini" href="#/relatar">Fazer um relato</a>`;
 };
 
-/* ---------- Conquistas ---------- */
-const TITULOS = ['Primeiros passos', 'Vizinhança atenta', 'Olhar treinado', 'Faro aguçado', 'Guarda da vila', 'Protetor do bairro', 'Lenda do bairro'];
-const XP = {relato: 100, avistamento: 60, comparacao: 20, confirmacao: 250, pet: 40};
-function progresso(relatos) {
-  const lista = atividades();
-  const conta = t => lista.filter(a => a.tipo === t).length;
-  const xp = lista.reduce((s, a) => s + (XP[a.tipo] || 0), 0);
-  const nivel = Math.floor(xp / 300) + 1;
-  const dias = new Set(lista.map(a => a.em.slice(0, 10)));
-  let sequencia = 0;
-  for (let d = new Date(); dias.has(d.toISOString().slice(0, 10)); d.setDate(d.getDate() - 1)) sequencia++;
-  const reencontros = Math.max(conta('confirmacao'), relatos.filter(r => r.status === 'REENCONTRADO').length);
-  return {
-    xp, nivel, sequencia, reencontros,
-    titulo: TITULOS[Math.min(nivel - 1, TITULOS.length - 1)],
-    proximo: TITULOS[Math.min(nivel, TITULOS.length - 1)],
-    noNivel: xp % 300,
-    avistamentos: conta('avistamento'), comparacoes: conta('comparacao'), relatos: conta('relato'), pets: conta('pet'),
-  };
+/* ---------- Mensagens ---------- */
+function itemConversa(c) {
+  return `<a class="conversa-item" href="#/conversas/${c.id}">
+    ${c.fotoUrl ? `<img src="${c.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
+    <div style="min-width:0"><b>${esc(c.outroNome)}</b> <span class="suave pequeno">· ${c.souTutor ? 'encontrou um animal parecido com ' + esc(c.petNome) : 'tutor de ' + esc(c.petNome)}</span>
+      <p>${esc(c.ultimaMensagem || 'Conversa aberta. Diga olá!')}</p></div>
+    <div style="display:grid;gap:4px;justify-items:end"><span class="suave pequeno">${haQuanto(c.ultimaEm)}</span>${c.naoLidas ? `<span class="contador">${c.naoLidas}</span>` : ''}</div>
+  </a>`;
 }
-ROTAS.conquistas = async () => {
-  const s = sessao();
-  const relatos = (await Promise.all(meusRelatos().slice(0, 12).map(id => api('/api/relatos/' + id).catch(() => null)))).filter(Boolean);
-  const p = progresso(relatos);
-  const tela = moldura({secao: 'painel', titulo: 'Conquistas', subtitulo: `Nível ${p.nivel} · ${num(p.xp)} XP`, logo: ico.trofeu,
-    acao: `<span class="selo verde">${ico.fogo.replace('<svg', '<svg width="12" height="12"')} ${p.sequencia} ${p.sequencia === 1 ? 'dia' : 'dias'}</span>`, largo: true});
-  const medalhas = [
-    {nome: 'Olhar Atento', desc: '1º avistamento registrado.', icone: ico.olho, atual: p.avistamentos, meta: 1},
-    {nome: 'Anjo da Guarda', desc: '1 pet reunido ao tutor.', icone: ico.coracao, atual: p.reencontros, meta: 1},
-    {nome: 'Detetive Visual', desc: '5 buscas por fotografia.', icone: ico.camera, atual: p.comparacoes, meta: 5},
-    {nome: 'Herói Local', desc: '5 reencontros apoiados.', icone: ico.trofeu, atual: p.reencontros, meta: 5},
-    {nome: 'Primeiro Alerta', desc: '1º relato publicado.', icone: ico.sino, atual: p.relatos, meta: 1},
-    {nome: 'Tutor Prevenido', desc: '1 pet cadastrado.', icone: ico.pata, atual: p.pets, meta: 1},
-  ];
-  const ganhas = medalhas.filter(m => m.atual >= m.meta).length;
-  const vizinhos = [{nome: 'Vizinha A.', xp: p.xp + 730}, {nome: `${s.nome} (você)`, xp: p.xp, eu: true}, {nome: 'Vizinho B.', xp: Math.max(0, p.xp - 240)}]
-    .sort((a, b) => b.xp - a.xp);
+
+ROTAS.conversas = async (args) => {
+  const tela = moldura({secao: 'conversas', titulo: 'Mensagens', subtitulo: 'Conversas protegidas entre tutor e quem encontrou', largo: true});
+  if (!args[0]) {
+    const lista = await api('/api/conversas');
+    tela.innerHTML = `<div class="titulo-tela c12"><div><h1>Mensagens diretas</h1><p>Seu telefone e seu e-mail nunca aparecem. Combine o reencontro em local público e movimentado.</p></div></div>
+      <section class="cartao c12">${lista.length ? `<div class="lista">${lista.map(itemConversa).join('')}</div>`
+        : `<div class="vazio">${ico.mensagem.replace('<svg', '<svg width="36" height="36"')}<b style="color:var(--texto)">Nenhuma conversa ainda</b>
+           <p>As conversas abrem quando um tutor responde “É o meu pet” ou “Talvez” a um animal que você registrou, ou quando você responde a um que alguém encontrou.</p></div>`}</section>`;
+    return;
+  }
+  const id = Number(args[0]);
+  let detalhe = await api('/api/conversas/' + id);
+  const c = detalhe.conversa;
   tela.innerHTML = `
-    <section class="cartao c7">
-      <div class="nivel"><span class="avatar">${esc(iniciais(s.nome))}</span>
-        <div><span class="selo solido-verde mono">NÍVEL ${p.nivel}</span><h2>${p.titulo}</h2><p class="suave pequeno">Próximo: ${p.proximo}</p></div></div>
-      <div class="cab" style="margin:14px 0 0"><span class="pequeno">Experiência</span><span class="mono pequeno suave">${num(p.noNivel)} / 300 XP</span></div>
-      <div class="barra"><i style="width:${Math.round(p.noNivel / 3)}%"></i></div>
-      <p class="pequeno suave">Faltam ${num(300 - p.noNivel)} XP para o nível ${p.nivel + 1}</p>
-      <div class="tres"><div><b>${p.reencontros}</b><span>Reencontros</span></div><div><b>${p.avistamentos}</b><span>Avistam.</span></div><div><b>${ganhas}/${medalhas.length}</b><span>Medalhas</span></div></div>
+    <section class="cartao chat c8">
+      <div class="chat-topo">${c.fotoUrl ? `<img src="${c.fotoUrl}" alt="">` : `<span class="avatar">${esc(iniciais(c.outroNome))}</span>`}
+        <div style="flex:1;min-width:0"><b>${esc(c.outroNome)}</b><p class="suave pequeno">${c.souTutor ? 'Encontrou um animal parecido com ' + esc(c.petNome) : 'Tutor de ' + esc(c.petNome)}</p></div>
+        <a class="btn mini branco" href="#/conversas">${ico.seta}</a></div>
+      <div class="mensagens" id="mensagens" aria-live="polite"></div>
+      <form class="chat-envio" id="f-mensagem"><textarea name="texto" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem" required></textarea>
+        <button class="btn" aria-label="Enviar">${ico.enviar}</button></form>
     </section>
-    <section class="cartao c5"><div class="cab"><h2>Missões ativas</h2></div>
-      <div class="lista">
-        <div class="missao"><div><b>Comparar foto encontrada</b><span class="mono pequeno suave">+${XP.comparacao} XP</span></div><a class="btn mini" href="#/buscar">Iniciar</a></div>
-        <div class="missao"><div><b>Registrar avistamento</b><span class="mono pequeno suave">+${XP.avistamento} XP</span></div><a class="btn mini azul" href="#/relatar/avistamento">Registrar</a></div>
-        <div class="missao"><div><b>Cadastrar seu pet</b><span class="mono pequeno suave">+${XP.pet} XP</span></div><a class="btn mini claro" href="#/pet/novo">Cadastrar</a></div>
-      </div></section>
-    <section class="cartao c7"><div class="cab"><h2>Conquistas</h2><span class="mono pequeno suave">${ganhas} de ${medalhas.length}</span></div>
-      <div class="medalhas">${medalhas.map(m => {
-        const ok = m.atual >= m.meta;
-        return `<div class="medalha ${ok ? '' : 'bloqueada'}"><div class="topo-item">${m.icone}<span class="selo ${ok ? 'verde' : 'ambar'} mono">${ok ? '100%' : `${Math.min(m.atual, m.meta)}/${m.meta}`}</span></div>
-          <b>${m.nome}</b><p>${m.desc}</p>${!ok && m.meta > 1 ? `<div class="barra fina azul"><i style="width:${100 * m.atual / m.meta}%"></i></div>` : ''}</div>`;
-      }).join('')}</div></section>
-    <section class="cartao c5"><div class="cab"><h2>Ranking do bairro</h2><span class="selo demo">Prévia</span></div>
-      <div class="ranking">${vizinhos.map((v, i) => `<div class="${v.eu ? 'eu' : ''}"><span>${i + 1}º ${esc(v.nome)}</span><span class="mono">${num(v.xp)} XP</span></div>`).join('')}</div>
-      <p class="nota demo" style="margin-top:10px">Os pontos são calculados neste aparelho a partir do que você fez no PetTrack. Os vizinhos do ranking são de exemplo até as contas chegarem ao servidor. Pontos nunca liberam nem bloqueiam a busca pelo seu pet.</p></section>`;
+    <div class="coluna c4">
+      <section class="cartao"><div class="cab"><h2>Dicas de segurança</h2></div>
+        <div class="lista pequeno"><p>Combine o reencontro em local público e movimentado, de dia.</p><p>Peça fotos antigas ou detalhes que só o tutor conhece.</p><p>Nunca pague para ter o animal de volta. Se alguém pedir dinheiro, denuncie.</p></div></section>
+      <a class="btn branco" href="#/buscar" id="ver-comparacao">Ver as fotos comparadas</a>
+    </div>`;
+  api('/api/matches/' + c.matchId).then(m => { $('#ver-comparacao').href = '#/buscar/' + (c.souTutor ? m.perdido.id : m.encontrado.id); }).catch(() => {});
+  let assinatura = '';
+  const desenhar = () => {
+    const nova = detalhe.mensagens.map(m => m.id).join(',');
+    if (nova === assinatura) return;
+    assinatura = nova;
+    const caixa = $('#mensagens');
+    if (!caixa) return;
+    caixa.innerHTML = detalhe.mensagens.length ? detalhe.mensagens.map(m => `<div class="bolha ${m.minha ? 'minha' : ''}">${esc(m.texto)}<small>${hora(m.enviadaEm)}</small></div>`).join('')
+      : `<p class="suave pequeno" style="text-align:center;margin:auto">Comece a conversa. Diga onde e quando o animal foi visto.</p>`;
+    caixa.scrollTop = caixa.scrollHeight;
+  };
+  desenhar();
+  atualizarContadores();
+  const relogio = setInterval(async () => {
+    if (document.visibilityState !== 'visible') return;
+    try { detalhe = await api('/api/conversas/' + id); desenhar(); } catch (e) { }
+  }, 4000);
+  aoSairDaTela.push(() => clearInterval(relogio));
+  const form = $('#f-mensagem');
+  form.texto.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const texto = form.texto.value.trim();
+    if (!texto) return;
+    form.texto.value = '';
+    try {
+      const m = await api(`/api/conversas/${id}/mensagens`, json('POST', {texto}));
+      detalhe.mensagens.push(m);
+      desenhar();
+    } catch (err) { aviso(err.message); form.texto.value = texto; }
+  };
 };
 
-/* ---------- Moderação ---------- */
-ROTAS.admin = async () => {
-  const tela = moldura({secao: 'painel', subtitulo: 'Administração', logo: ico.escudo, largo: true});
-  const denuncias = [
-    {id: 882, motivo: 'Foto duplicada / fora de contexto', qtd: 2},
-    {id: 879, motivo: 'Suspeita de venda de animal', qtd: 1},
+/* ---------- Conquistas ---------- */
+ROTAS.conquistas = async () => {
+  const u = estado.usuario;
+  const [p, ranking] = await Promise.all([progresso(true), api('/api/conquistas/ranking')]);
+  const n = p.nivel;
+  const pct = Math.min(100, Math.round(100 * (n.xp - n.inicioNivel) / Math.max(1, n.proximoNivel - n.inicioNivel)));
+  const ganhas = p.medalhas.filter(m => m.conquistada).length;
+  const tela = moldura({secao: 'conquistas', titulo: 'Níveis e conquistas', subtitulo: `Nível ${n.nivel} · ${num(n.xp)} XP`, logo: ico.trofeu,
+    acao: `<span class="selo primaria">${icoPeq(ico.fogo, 12)} Sequência de ${p.sequencia} ${p.sequencia === 1 ? 'dia' : 'dias'}</span>`, largo: true});
+  const missoes = [
+    {icone: ico.camera, titulo: 'Comparar foto de animal encontrado', desc: 'Ajude a validar possíveis correspondências na sua região.', xp: p.pontos.COMPARACAO, link: '#/buscar', botao: 'Iniciar'},
+    {icone: ico.olho, titulo: 'Registrar avistamento', desc: 'Marque um animal visto na rua para atualizar o mapa.', xp: p.pontos.AVISTAMENTO, link: '#/relatar/avistamento', botao: 'Registrar'},
+    p.contagens.pets ? {icone: ico.mapa, titulo: 'Apoiar busca ativa', desc: `Confira os alertas perto de ${u.bairro || 'você'} no mapa.`, xp: p.pontos.AVISTAMENTO, link: '#/mapa', botao: 'Ver mapa'}
+      : {icone: ico.pata, titulo: 'Cadastrar seu pet', desc: 'Deixe a ficha pronta caso ele um dia suma.', xp: p.pontos.PET, link: '#/pet/novo', botao: 'Cadastrar'},
   ];
+  const icones = {olho: ico.olho, coracao: ico.coracao, camera: ico.camera, sino: ico.sino, pata: ico.pata, trofeu: ico.trofeu, escudo: ico.escudo, fogo: ico.fogo};
   tela.innerHTML = `
-    <div class="titulo-tela c12"><div><h1>Moderação e gestão</h1><p>Monitore ocorrências e analise denúncias da comunidade.</p></div></div>
-    <div class="metricas c12" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
-      <div class="metrica"><span>Casos abertos</span><b id="m-abertos">–</b></div>
+    <div class="titulo-tela c12"><div><h1>Níveis, experiência e conquistas</h1><p>Ganhe XP ajudando a identificar animais, registrar avistamentos e reunir tutores aos seus pets.</p></div></div>
+    <section class="cartao c12" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:center">
+      <div>
+        <div class="nivel"><span class="avatar">${esc(iniciais(u.nome))}</span>
+          <div><span class="selo solido mono">NÍVEL ${n.nivel}</span><h2>${esc(n.titulo)}</h2><p class="suave pequeno">${esc(u.nome)} · Próximo título: ${esc(n.proximoTitulo)} (Nível ${n.nivel + 1})</p></div></div>
+        <div class="cab" style="margin:14px 0 0"><span class="pequeno">Experiência atual</span><span class="mono pequeno suave">${num(n.xp)} / ${num(n.proximoNivel)} XP (${pct}%)</span></div>
+        <div class="barra"><i style="width:${pct}%"></i></div>
+        <p class="pequeno suave">Faltam ${num(n.proximoNivel - n.xp)} XP para alcançar o nível ${n.nivel + 1}.</p>
+      </div>
+      <div class="tres"><div><b>${p.contagens.reencontros}</b><span>Reencontros</span></div><div><b>${p.contagens.avistamentos}</b><span>Avistamentos</span></div><div><b>${ganhas}/${p.medalhas.length}</b><span>Conquistas</span></div></div>
+    </section>
+    <section class="cartao c7"><div class="cab"><h2>Missões para ganhar XP</h2><span class="suave pequeno">Atualizadas hoje</span></div>
+      <div class="lista">${missoes.map(m => `
+        <div class="missao"><span class="icone-missao">${m.icone}</span><div><b>${m.titulo}</b><span class="suave pequeno">${m.desc}</span></div>
+          <div style="display:grid;gap:4px;justify-items:end"><span class="mono pequeno suave">+${m.xp} XP</span><a class="btn mini" href="${m.link}">${m.botao}</a></div></div>`).join('')}</div></section>
+    <section class="cartao c5"><div class="cab"><h2>Ranking ${ranking.escopo === 'Geral' ? 'geral' : 'de ' + esc(ranking.escopo)}</h2><span class="suave pequeno">${esc(ranking.periodo)}</span></div>
+      <div class="ranking">${ranking.itens.map(v => `<div class="${v.eu ? 'eu' : ''}"><span class="pos">${v.posicao}º</span>
+        <span style="flex:1">${esc(v.nome)}${v.eu ? ' (você)' : ''}<small>Nível ${v.nivel} · ${esc(v.titulo)}</small></span><span class="mono">${num(v.xp)} XP</span></div>`).join('')}</div>
+      ${u.bairro ? '' : `<p class="nota" style="margin-top:10px">Informe seu bairro no <a href="#/painel">painel</a> para ver o ranking da sua vizinhança.</p>`}
+      <p class="suave pequeno" style="margin-top:10px">Pontos nunca liberam nem bloqueiam a busca pelo seu pet.</p></section>
+    <section class="cartao c12"><div class="cab"><h2>Conquistas e medalhas</h2><span class="mono pequeno suave">${ganhas} desbloqueada${ganhas === 1 ? '' : 's'}</span></div>
+      <div class="medalhas">${p.medalhas.map(m => `<div class="medalha ${m.conquistada ? '' : 'bloqueada'}"><div class="topo-item">${icones[m.icone] || ico.medalha}
+          <span class="selo ${m.conquistada ? 'verde' : 'ambar'} mono">${m.conquistada ? 'Conquistado' : `${m.atual} de ${m.meta}`}</span></div>
+        <b>${esc(m.nome)}</b><p>${esc(m.descricao)}</p>${!m.conquistada && m.meta > 1 ? `<div class="barra fina azul"><i style="width:${100 * m.atual / m.meta}%"></i></div>` : ''}</div>`).join('')}</div></section>`;
+};
+
+/* ---------- Administração e moderação ---------- */
+ROTAS.admin = async () => {
+  const tela = moldura({secao: 'admin', titulo: 'Administração', subtitulo: 'Moderação da comunidade', logo: ico.escudo, largo: true});
+  if (!estado.usuario.moderador) {
+    tela.innerHTML = `<section class="cartao vazio c12">${ico.escudo.replace('<svg', '<svg width="36" height="36"')}<b style="color:var(--texto)">Área da moderação</b>
+      <p>Só moderadores do PetTrack acessam esta tela. Viu algo errado? Use “Denunciar este registro” na ficha do animal.</p></section>`;
+    return;
+  }
+  tela.innerHTML = `
+    <div class="titulo-tela c12"><div><h1>Administração e moderação</h1><p>Monitore usuários, animais, ocorrências e analise denúncias para manter a plataforma segura.</p></div></div>
+    <div class="metricas c12">
+      <div class="metrica"><span>Usuários (ativos em 30 dias)</span><b id="m-usuarios">–</b></div>
+      <div class="metrica"><span>Ocorrências abertas</span><b id="m-abertos">–</b></div>
       <div class="metrica"><span>Reencontros</span><b id="m-reencontros">–</b></div>
-      <div class="metrica"><span>Perdidos / encontrados</span><b id="m-tipos">–</b></div>
-      <div class="metrica alerta"><span>Denúncias <span class="selo demo">Prévia</span></span><b>${denuncias.length}</b></div>
+      <div class="metrica alerta"><span>Denúncias pendentes</span><b id="m-denuncias">–</b></div>
     </div>
-    <section class="cartao c6"><div class="cab"><h2>Fila de denúncias</h2><span class="selo demo">Exemplo</span></div>
-      <div class="lista" id="fila">${denuncias.map(d => `
-        <div class="ocorrencia" data-id="${d.id}"><div class="topo-item"><b>Registro ${idPublico(d.id)}</b><span class="selo ambar">Em análise</span></div>
-          <span class="meta">${esc(d.motivo)} · ${d.qtd} ${d.qtd === 1 ? 'denúncia' : 'denúncias'}</span>
-          <div class="linha-botoes"><button class="btn mini claro" data-acao="manter">Manter registro</button><button class="btn mini vermelho" data-acao="remover">Remover relato</button></div></div>`).join('')}</div>
-      <p class="nota demo" style="margin-top:10px">O servidor ainda não recebe denúncias nem tem papel de moderador. Estes itens são de exemplo e os botões não alteram nada.</p></section>
-    <section class="cartao c6"><div class="cab"><h2>Ocorrências recentes</h2></div><div class="lista" id="recentes"><p class="carregando">Carregando…</p></div></section>`;
-  $('#fila').onclick = e => {
+    <section class="cartao c12"><div class="cab"><h2>Fila de denúncias e moderação</h2></div><div class="lista" id="fila"><p class="carregando">Carregando…</p></div></section>
+    <section class="cartao c12"><div class="cab"><h2>Organização de ocorrências</h2><span class="suave pequeno">Mais recentes</span></div><div class="rolagem" id="recentes"><p class="carregando">Carregando…</p></div></section>`;
+
+  const carregarResumo = () => api('/api/moderacao/resumo').then(r => {
+    $('#m-usuarios').textContent = `${num(r.usuarios)} (${num(r.usuariosAtivos30d)})`;
+    $('#m-abertos').textContent = num(r.casosAbertos);
+    $('#m-reencontros').textContent = num(r.reencontros);
+    $('#m-denuncias').textContent = num(r.denunciasPendentes);
+  }).catch(() => {});
+  const carregarFila = async () => {
+    const fila = await api('/api/moderacao/denuncias');
+    $('#fila').innerHTML = fila.length ? fila.map(i => `
+      <div class="ocorrencia" data-id="${i.relato.id}">
+        <div class="topo-item"><span><span class="selo ambar">Em análise</span> <b>Registro ${idPublico(i.relato.id)}</b> · ${esc(nomeDe(i.relato))}</span>
+          <span class="suave pequeno">${i.total} ${i.total === 1 ? 'denúncia' : 'denúncias'} · ${haQuanto(i.primeiraEm)}</span></div>
+        <div style="display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center">
+          <a href="#/animal/${i.relato.id}"><img src="${i.relato.fotoUrl}" alt="" style="width:64px;height:64px;border-radius:10px;object-fit:cover"></a>
+          <div class="pequeno">${Object.entries(i.motivos).map(([m, q]) => `<span class="selo vermelho-claro" style="margin:0 4px 4px 0">${esc(m)}${q > 1 ? ' ×' + q : ''}</span>`).join('')}
+            <p class="suave">Publicado por ${esc(i.responsavel)} · ${esc(resumoRelato(i.relato))}</p>
+            ${i.detalhes.map(d => `<p>“${esc(d)}”</p>`).join('')}</div>
+        </div>
+        <div class="linha-botoes"><button class="btn mini branco" data-acao="manter">Manter registro</button><button class="btn mini vermelho" data-acao="remover">Remover relato</button></div>
+      </div>`).join('') : `<p class="suave pequeno">Nenhuma denúncia pendente. A comunidade está em ordem.</p>`;
+  };
+  const carregarOcorrencias = async () => {
+    const lista = await api('/api/moderacao/ocorrencias?limite=20');
+    $('#recentes').innerHTML = lista.length ? `<table class="tabela"><thead><tr><th>Animal / Tipo</th><th>Responsável</th><th>Região</th><th>Registrado</th><th>Status</th></tr></thead><tbody>
+      ${lista.map(o => `<tr><td><a href="#/animal/${o.relato.id}">${esc(nomeDe(o.relato))}</a> <span class="suave">(${ROTULO[classe(o.relato)]})</span></td>
+        <td>${esc(o.responsavel)}</td><td>${esc(o.regiao)}</td><td>${haQuanto(o.relato.vistoEm)}</td><td>${o.relato.status === 'ATIVO' ? '<span class="selo ambar">Aberta</span>' : seloRelato(o.relato)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="suave pequeno">Nenhuma ocorrência registrada.</p>';
+  };
+  $('#fila').onclick = async e => {
     const b = e.target.closest('[data-acao]');
     if (!b) return;
-    b.closest('.ocorrencia').remove();
-    aviso(b.dataset.acao === 'manter' ? 'Exemplo: registro mantido.' : 'Exemplo: nada foi removido de verdade.');
+    const id = b.closest('[data-id]').dataset.id;
+    if (b.dataset.acao === 'remover' && !b.dataset.confirmar) {
+      b.dataset.confirmar = '1';
+      b.textContent = 'Confirmar remoção';
+      return;
+    }
+    b.disabled = true;
+    try {
+      await api(`/api/moderacao/relatos/${id}/${b.dataset.acao}`, {method: 'POST'});
+      aviso(b.dataset.acao === 'manter' ? 'Registro mantido. Denúncias arquivadas.' : 'Relato removido e quem publicou foi avisado.');
+      await Promise.all([carregarFila(), carregarResumo(), carregarOcorrencias()]);
+    } catch (err) { aviso(err.message); b.disabled = false; }
   };
-  api('/api/estatisticas').then(e => {
-    $('#m-abertos').textContent = num(e.casosAbertos);
-    $('#m-reencontros').textContent = num(e.reencontros);
-    $('#m-tipos').textContent = `${num(e.perdidos)} / ${num(e.encontrados)}`;
-  }).catch(() => {});
-  const relatos = await api('/api/relatos');
-  $('#recentes').innerHTML = relatos.slice(0, 6).map(r => `
-    <a class="ocorrencia" href="#/animal/${r.id}" style="color:inherit;text-decoration:none">
-      <div class="topo-item"><span><b>${esc(nomeDe(r))}</b> <span class="suave pequeno">(${ROTULO[classe(r)]})</span></span><span class="selo">Aberta</span></div>
-      <span class="meta">${idPublico(r.id)} · ${esc(resumoRelato(r))} · ${haQuanto(r.vistoEm)}</span></a>`).join('')
-    || '<p class="suave pequeno">Nenhuma ocorrência aberta.</p>';
+  carregarResumo();
+  await Promise.all([carregarFila(), carregarOcorrencias()]);
 };
 
+aplicarTema(guardado.ler('pt.tema', 'floresta'));
 rotear();

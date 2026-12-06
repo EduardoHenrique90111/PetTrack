@@ -19,4 +19,6 @@ public record NovoRelato(
         double longitude,
         Double raioKm,
         Instant vistoEm,
-        byte[] foto) {}
+        byte[] foto,
+        Long usuarioId,
+        Long animalId) {}

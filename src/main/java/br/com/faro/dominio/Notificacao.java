@@ -29,6 +29,10 @@ public class Notificacao {
 
     private boolean lida;
 
+    private Long usuarioId;
+
+    private Long conversaId;
+
     public Notificacao() {}
 
     public Notificacao(String contato, Long relatoId, Long matchId, String mensagem, String canal) {
@@ -48,4 +52,8 @@ public class Notificacao {
     public Instant getEnviadaEm() { return enviadaEm; }
     public boolean isLida() { return lida; }
     public void setLida(boolean lida) { this.lida = lida; }
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
+    public Long getConversaId() { return conversaId; }
+    public void setConversaId(Long conversaId) { this.conversaId = conversaId; }
 }

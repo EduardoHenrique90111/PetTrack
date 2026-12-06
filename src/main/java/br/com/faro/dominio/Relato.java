@@ -70,6 +70,18 @@ public class Relato {
     @Column(length = 100)
     private String modeloEmbedding;
 
+    private Long usuarioId;
+
+    private Long animalId;
+
+    public boolean pertenceA(Usuario u) {
+        return u != null && usuarioId != null && usuarioId.equals(u.getId());
+    }
+
+    public boolean ehAvistamento() {
+        return tipo == TipoRelato.ENCONTRADO && situacao == Situacao.VI_PASSANDO;
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public TipoRelato getTipo() { return tipo; }
@@ -112,4 +124,8 @@ public class Relato {
     public String getModeloEmbedding() { return modeloEmbedding; }
 
     public void setModeloEmbedding(String modeloEmbedding) { this.modeloEmbedding = modeloEmbedding; }
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
+    public Long getAnimalId() { return animalId; }
+    public void setAnimalId(Long animalId) { this.animalId = animalId; }
 }

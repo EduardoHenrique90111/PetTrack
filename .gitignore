@@ -13,3 +13,6 @@ android/local.properties
 android/.idea/
 *.apk
 __pycache__/
+
+config/application.properties
+config/application-*.properties

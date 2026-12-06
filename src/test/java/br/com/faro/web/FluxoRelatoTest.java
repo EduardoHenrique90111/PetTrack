@@ -1,6 +1,8 @@
 package br.com.faro.web;
 
 import br.com.faro.FotosSinteticas;
+import br.com.faro.Login;
+import br.com.faro.servico.EnvioEmail;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -19,19 +21,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:faro-teste;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "faro.fotos.pasta=target/fotos-teste"
+        "faro.fotos.pasta=target/fotos-teste",
+        "pettrack.moderadores=moderacao@exemplo.com"
 })
 @AutoConfigureMockMvc
 @DirtiesContext
 class FluxoRelatoTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired EnvioEmail envio;
+
+    private String auth(String email) throws Exception {
+        return Login.bearer(Login.token(mvc, envio, email));
+    }
 
     private JsonNode cadastrar(String tipo, byte[] foto, double lat, double lon, String contato, String extra) throws Exception {
         var req = multipart("/api/relatos")
                 .file(new MockMultipartFile("foto", "foto.png", "image/png", foto))
                 .param("tipo", tipo).param("latitude", "" + lat).param("longitude", "" + lon)
-                .param("contato", contato).param("especie", "CACHORRO").param("porte", "MEDIO");
+                .header("Authorization", auth(contato)).param("especie", "CACHORRO").param("porte", "MEDIO");
         if (extra != null) req.param("situacao", extra);
         req.param("nomePet", "Mel");
         String body = mvc.perform(req).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -60,7 +68,7 @@ class FluxoRelatoTest {
         assertThat(achado.at("/relato/localAproximado").asBoolean()).isTrue();
         long idMatch = matches.get(0).get("id").asLong();
 
-        mvc.perform(get("/api/notificacoes").param("contato", "tutora@exemplo.com"))
+        mvc.perform(get("/api/notificacoes").header("Authorization", auth("tutora@exemplo.com")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].matchId").value(idMatch))
                 .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("Alguém está com um animal")))
@@ -72,12 +80,23 @@ class FluxoRelatoTest {
                 .andExpect(jsonPath("$[0].id").value(idMatch));
 
         mvc.perform(post("/api/matches/" + idMatch + "/resposta").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", auth("localizador@exemplo.com"))
+                        .content("{\"resposta\":\"E_MEU\"}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/matches/" + idMatch + "/resposta").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", auth("tutora@exemplo.com"))
                         .content("{\"resposta\":\"E_MEU\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CONFIRMADO"));
+                .andExpect(jsonPath("$.status").value("CONFIRMADO"))
+                .andExpect(jsonPath("$.conversaId").isNumber());
 
-        mvc.perform(get("/api/notificacoes").param("contato", "localizador@exemplo.com"))
+        mvc.perform(get("/api/notificacoes").header("Authorization", auth("localizador@exemplo.com")))
                 .andExpect(jsonPath("$[0].mensagem").value(org.hamcrest.Matchers.containsString("é o pet dele")));
+
+        mvc.perform(get("/api/conversas").header("Authorization", auth("localizador@exemplo.com")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].matchId").value(idMatch));
 
         mvc.perform(get("/api/relatos/" + idPerdido)).andExpect(jsonPath("$.status").value("REENCONTRADO"));
         mvc.perform(get("/api/relatos/" + achado.at("/relato/id").asLong())).andExpect(jsonPath("$.status").value("REENCONTRADO"));
@@ -88,6 +107,11 @@ class FluxoRelatoTest {
                 .andExpect(jsonPath("$.alertasUltimas24h").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
 
         mvc.perform(post("/api/relatos/" + idPerdido + "/encerrar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reencontrado\":true}"))
+                .andExpect(status().isUnauthorized());
+
+        mvc.perform(post("/api/relatos/" + idPerdido + "/encerrar").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", auth("tutora@exemplo.com"))
                         .content("{\"reencontrado\":true}"))
                 .andExpect(jsonPath("$.status").value("REENCONTRADO"));
 
@@ -101,7 +125,8 @@ class FluxoRelatoTest {
         byte[] foto = getClass().getResourceAsStream("/foto-com-gps.jpg").readAllBytes();
         String body = mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "foto.jpg", "image/jpeg", foto))
-                        .param("tipo", "ENCONTRADO").param("contato", "gps@exemplo.com").param("situacao", "VI_PASSANDO"))
+                        .header("Authorization", auth("gps@exemplo.com"))
+                        .param("tipo", "ENCONTRADO").param("situacao", "VI_PASSANDO"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         JsonNode r = json.readTree(body).get("relato");
         assertThat(r.get("latitude").asDouble()).isBetween(-23.551, -23.550);
@@ -113,7 +138,8 @@ class FluxoRelatoTest {
 
         mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "f.png", "image/png", png(animal(GRAMA, CARAMELO, null, 64, 64))))
-                        .param("tipo", "ENCONTRADO").param("contato", "x@y.com"))
+                        .header("Authorization", auth("xis@exemplo.com"))
+                        .param("tipo", "ENCONTRADO"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("localização")));
     }
@@ -123,7 +149,8 @@ class FluxoRelatoTest {
         byte[] foto = getClass().getResourceAsStream("/foto-com-gps.jpg").readAllBytes();
         String body = mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "foto.jpg", "image/jpeg", foto))
-                        .param("tipo", "PERDIDO").param("contato", "casa@exemplo.com").param("nomePet", "Rex"))
+                        .header("Authorization", auth("casa@exemplo.com"))
+                        .param("tipo", "PERDIDO").param("nomePet", "Rex"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         JsonNode r = json.readTree(body).get("relato");
 
@@ -142,14 +169,19 @@ class FluxoRelatoTest {
     void validaEntrada() throws Exception {
         mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "x.txt", "text/plain", "não é imagem".getBytes()))
-                        .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6")
-                        .param("contato", "x@y.com"))
+                        .header("Authorization", auth("xis@exemplo.com"))
+                        .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6"))
                 .andExpect(status().isBadRequest());
         mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "f.png", "image/png", FotosSinteticas.png(animal(GRAMA, CARAMELO, null, 64, 64))))
+                        .header("Authorization", auth("xis@exemplo.com"))
                         .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6")
-                        .param("contato", "x@y.com").param("raioKm", "50"))
+                        .param("raioKm", "50"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "f.png", "image/png", FotosSinteticas.png(animal(GRAMA, CARAMELO, null, 64, 64))))
+                        .param("tipo", "PERDIDO").param("latitude", "-23.5").param("longitude", "-46.6"))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/relatos/99999")).andExpect(status().isNotFound());
     }
 }
