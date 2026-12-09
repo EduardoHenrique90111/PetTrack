@@ -59,3 +59,7 @@ function testarEnvio() {
   MailApp.sendEmail(eu, 'PetTrack: teste do script de e-mail', 'Se chegou, o script está funcionando.');
   Logger.log('E-mail de teste enviado para ' + eu);
 }
+
+function responder(objeto) {
+  return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
+}
