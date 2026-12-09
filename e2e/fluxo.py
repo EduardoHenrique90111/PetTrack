@@ -214,9 +214,9 @@ def main():
 
         passo("Mapa interativo")
         pm.goto(BASE + "/#/mapa")
-        expect(pm.locator("#visiveis")).to_contain_text("visíve")
+        expect(pm.locator("#visiveis")).to_contain_text("nesta área")
         pm.get_by_label("Situação").select_option("perdido")
-        expect(pm.locator("#visiveis")).to_contain_text("visíve")
+        expect(pm.locator("#visiveis")).to_contain_text("nesta área")
         capturar(pm, "11-mapa")
 
         passo("Todos os 10 temas abrem sem erro")
