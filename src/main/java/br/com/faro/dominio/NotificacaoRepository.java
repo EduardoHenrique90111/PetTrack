@@ -22,6 +22,6 @@ public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> 
     int marcarLidas(@Param("usuarioId") Long usuarioId);
 
     @Modifying
-    @Query("update Notificacao n set n.usuarioId = :usuarioId where n.usuarioId is null and lower(n.contato) = :email")
-    int assumirAntigas(@Param("usuarioId") Long usuarioId, @Param("email") String email);
+    @Query("update Notificacao n set n.usuarioId = :usuarioId where n.usuarioId is null and n.contatoHash = :contatoHash")
+    int assumirAntigas(@Param("usuarioId") Long usuarioId, @Param("contatoHash") String contatoHash);
 }

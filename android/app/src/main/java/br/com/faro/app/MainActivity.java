@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
                 JSONObject r = new JSONObject(api.postJson("/api/auth/verificar",
                         new JSONObject().put("email", email).put("codigo", codigo)));
                 Preferencias.salvarToken(this, r.getString("token"));
+                Preferencias.salvarUltimoAvisoVisto(this, 0);
                 Preferencias.salvarContato(this, r.getJSONObject("usuario").getString("email"));
                 runOnUiThread(() -> {
                     esperandoCodigo = false;

@@ -1,18 +1,24 @@
 package br.com.faro.dominio;
 
+import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
 @Entity
-@Table(name = "notificacao", indexes = @Index(name = "idx_notif_contato", columnList = "contato"))
+@Table(name = "notificacao", indexes = @Index(name = "idx_notif_contato_hash", columnList = "contato_hash"))
 public class Notificacao {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    /** E-mail do destinatário, guardado cifrado. */
+    @Convert(converter = EmailCifrado.class)
+    @Column(nullable = false, length = 512)
     private String contato;
+
+    @Column(name = "contato_hash", nullable = false, length = 64)
+    private String contatoHash;
 
     private Long relatoId;
 
@@ -41,6 +47,12 @@ public class Notificacao {
         this.matchId = matchId;
         this.mensagem = mensagem;
         this.canal = canal;
+    }
+
+    @PrePersist
+    @PreUpdate
+    void atualizarIndiceContato() {
+        contatoHash = CifraEmail.atual().indice(contato);
     }
 
     public Long getId() { return id; }

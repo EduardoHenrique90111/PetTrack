@@ -80,6 +80,7 @@ public class ModeracaoService {
         exigirModerador(moderador);
         Relato r = relatos.findById(relatoId).orElseThrow(() -> new NoSuchElementException("Registro não encontrado."));
         List<Denuncia> pendentes = denuncias.findByRelatoIdAndStatus(relatoId, StatusDenuncia.PENDENTE);
+        if (r.getStatus() == StatusRelato.REMOVIDO && pendentes.isEmpty()) return r;
         r.setStatus(StatusRelato.REMOVIDO);
         for (Denuncia d : pendentes) {
             d.resolver(StatusDenuncia.ACEITA, moderador.getId());

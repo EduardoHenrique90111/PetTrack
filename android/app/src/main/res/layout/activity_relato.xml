@@ -85,6 +85,21 @@
             android:inputType="textMultiLine"
             android:minLines="2" />
 
+        <EditText
+            android:id="@+id/campoEndereco"
+            style="@style/Campo"
+            android:hint="@string/endereco"
+            android:importantForAutofill="no"
+            android:imeOptions="actionSearch"
+            android:inputType="textPostalAddress" />
+
+        <Button
+            android:id="@+id/botaoBuscarEndereco"
+            style="@style/Botao"
+            android:background="@drawable/botao_neutro"
+            android:text="@string/buscar_endereco"
+            android:textColor="@color/texto" />
+
         <Button
             android:id="@+id/botaoLocal"
             style="@style/Botao"

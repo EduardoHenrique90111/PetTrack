@@ -43,13 +43,17 @@ public class ModelosEmail {
     }
 
     public Email aviso(String mensagem, String caminho) {
+        return aviso("PetTrack: novo aviso", mensagem, caminho);
+    }
+
+    public Email aviso(String assunto, String mensagem, String caminho) {
         String link = urlPublica + "/#/" + (caminho == null ? "painel" : caminho);
         String texto = mensagem + "\n\nAbra o PetTrack: " + link + "\n\nPetTrack · reencontro de pets";
         String html = moldura("""
                 <p style="margin:0 0 18px">%s</p>
                 <p style="margin:0"><a href="%s" style="display:inline-block;background:#0b5d3b;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px">Abrir o PetTrack</a></p>
                 """.formatted(HtmlUtils.htmlEscape(mensagem), HtmlUtils.htmlEscape(link)));
-        return new Email("PetTrack: novo aviso", texto, html);
+        return new Email(assunto, texto, html);
     }
 
     private static String moldura(String corpo) {

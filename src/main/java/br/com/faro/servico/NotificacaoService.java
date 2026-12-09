@@ -95,7 +95,9 @@ public class NotificacaoService {
         repo.save(n);
         canal.enviar(n);
         if (porEmail && n.getContato() != null && n.getContato().contains("@")) {
-            ModelosEmail.Email e = modelos.aviso(n.getMensagem(), caminho);
+            String assunto = n.getConversaId() != null ? "PetTrack: nova mensagem"
+                    : n.getMatchId() != null ? "PetTrack: um animal parecido apareceu" : "PetTrack: novo aviso";
+            ModelosEmail.Email e = modelos.aviso(assunto, n.getMensagem(), caminho);
             envio.enviarEmSegundoPlano(n.getContato(), e.assunto(), e.texto(), e.html());
         }
     }

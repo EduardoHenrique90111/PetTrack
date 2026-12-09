@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,8 +49,22 @@ public class RelatoService {
 
     public record Cadastro(Relato relato, List<Match> matches) {}
 
+    static final int MAX_RELATOS_POR_DIA = 20;
+
     @Transactional
     public Cadastro cadastrar(NovoRelato novo) throws IOException {
+        if (novo.usuarioId() != null
+                && relatos.countByUsuarioIdAndCriadoEmAfter(novo.usuarioId(), Instant.now().minus(Duration.ofDays(1))) >= MAX_RELATOS_POR_DIA) {
+            throw new MuitasTentativas("Você já fez muitos registros hoje. Tente de novo amanhã.");
+        }
+        if (novo.tipo() == TipoRelato.PERDIDO && novo.animalId() != null) {
+            Optional<Relato> aberto = relatos.findFirstByAnimalIdAndTipoAndStatusOrderByCriadoEmDesc(
+                    novo.animalId(), TipoRelato.PERDIDO, StatusRelato.ATIVO);
+            if (aberto.isPresent()) {
+                throw new Conflito("Este pet já tem um alerta aberto (" + String.format("#PT-%04d", aberto.get().getId())
+                        + "). Abra o alerta para ver as correspondências.");
+            }
+        }
         ArmazenamentoFotos.FotoSalva foto = fotos.salvar(novo.foto());
         CaracteristicasPelagem car = extrator.extrair(foto.imagem());
 
@@ -85,7 +100,10 @@ public class RelatoService {
         double raioBusca = r.getTipo() == TipoRelato.PERDIDO ? r.getRaioKm() : 30.0;
         Geo.Caixa cx = Geo.caixa(r.getLatitude(), r.getLongitude(), raioBusca);
         List<PerfilRelato> candidatos = relatos.buscarAtivosNaCaixa(r.getTipo().oposto(),
-                cx.latMin(), cx.latMax(), cx.lonMin(), cx.lonMax()).stream().map(PerfilRelato::de).toList();
+                cx.latMin(), cx.latMax(), cx.lonMin(), cx.lonMax()).stream()
+                // Não compara a pessoa com ela mesma (ex.: quem perdeu e depois registrou um avistamento).
+                .filter(c -> r.getUsuarioId() == null || !r.getUsuarioId().equals(c.getUsuarioId()))
+                .map(PerfilRelato::de).toList();
 
         List<Match> novos = new ArrayList<>();
         for (ResultadoMatch res : motor.buscar(PerfilRelato.de(r), candidatos)) {
@@ -131,8 +149,22 @@ public class RelatoService {
                 : relatos.findTop50ByTipoAndStatusOrderByCriadoEmDesc(tipo, StatusRelato.ATIVO);
     }
 
+    /**
+     * Relatos cujo ponto PÚBLICO cai na área pedida. Filtrar pelo ponto real permitiria descobrir
+     * o local exato de um relato privado pedindo caixinhas cada vez menores.
+     */
     public List<Relato> naArea(double latMin, double latMax, double lonMin, double lonMax, int limite) {
-        return relatos.buscarAtivosNaArea(latMin, latMax, lonMin, lonMax, PageRequest.of(0, Math.max(1, Math.min(limite, 300))));
+        int max = Math.max(1, Math.min(limite, 300));
+        double margemLat = Math.toDegrees(Geo.CELULA_PRIVADA_METROS / 1000.0 / Geo.RAIO_TERRA_KM);
+        double margemLon = margemLat / Math.max(Math.cos(Math.toRadians((latMin + latMax) / 2)), 0.1);
+        return relatos.buscarAtivosNaArea(latMin - margemLat, latMax + margemLat, lonMin - margemLon, lonMax + margemLon,
+                        PageRequest.of(0, Math.min(max * 2, 600))).stream()
+                .filter(r -> {
+                    double[] p = LocalPublico.ponto(r);
+                    return p[0] >= latMin && p[0] <= latMax && p[1] >= lonMin && p[1] <= lonMax;
+                })
+                .limit(max)
+                .toList();
     }
 
     public List<Relato> doUsuario(Long usuarioId) {
@@ -150,6 +182,13 @@ public class RelatoService {
         return matches.findById(id).orElseThrow(() -> new NoSuchElementException("Match " + id + " não existe"));
     }
 
+    public Match buscarMatchVisivel(Long id, Usuario u) {
+        Match m = buscarMatch(id);
+        boolean removido = m.getPerdido().getStatus() == StatusRelato.REMOVIDO || m.getEncontrado().getStatus() == StatusRelato.REMOVIDO;
+        if (removido && (u == null || !u.isModerador())) throw new NoSuchElementException("Match " + id + " não existe");
+        return m;
+    }
+
     public enum Resposta { E_MEU, TALVEZ, NAO_E }
 
     public record Respondido(Match match, Long conversaId) {}
@@ -159,6 +198,12 @@ public class RelatoService {
         Match m = buscarMatch(matchId);
         if (!m.getPerdido().pertenceA(quem) && !quem.isModerador()) {
             throw new SemPermissao("Só o tutor deste pet pode responder.");
+        }
+        if (m.getPerdido().getStatus() == StatusRelato.REMOVIDO || m.getEncontrado().getStatus() == StatusRelato.REMOVIDO) {
+            throw new NoSuchElementException("Este registro foi removido pela moderação.");
+        }
+        if (m.getStatus() == StatusMatch.CONFIRMADO) {
+            throw new Conflito("Você já confirmou que este animal é o seu pet.");
         }
         m.setStatus(switch (resposta) {
             case E_MEU -> StatusMatch.CONFIRMADO;

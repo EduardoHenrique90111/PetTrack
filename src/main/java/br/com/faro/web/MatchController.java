@@ -23,7 +23,7 @@ public class MatchController {
     @GetMapping("/{id}")
     public MatchDto buscar(@Logado(obrigatorio = false) Usuario u, @PathVariable Long id) {
         Long conversa = u == null ? null : conversas.idDoMatch(u.getId(), id).orElse(null);
-        return MatchDto.de(servico.buscarMatch(id), cfg, u, conversa);
+        return MatchDto.de(servico.buscarMatchVisivel(id, u), cfg, u, conversa);
     }
 
     public record RespostaTutor(RelatoService.Resposta resposta) {}

@@ -52,7 +52,12 @@ public class AnimalService {
     public Animal atualizar(Long tutorId, Long id, DadosAnimal d, byte[] foto) throws IOException {
         Animal a = doTutor(tutorId, id);
         aplicar(a, d);
-        if (foto != null && foto.length > 0) a.setCaminhoFoto(fotos.salvar(foto).nome());
+        if (foto != null && foto.length > 0) {
+            String antiga = a.getCaminhoFoto();
+            a.setCaminhoFoto(fotos.salvar(foto).nome());
+            // Os alertas guardam uma cópia própria da foto, então a antiga do pet pode sair.
+            fotos.apagar(antiga);
+        }
         return a;
     }
 
@@ -61,6 +66,7 @@ public class AnimalService {
         Animal a = doTutor(tutorId, id);
         relatos.desvincularAnimal(a.getId());
         animais.delete(a);
+        fotos.apagar(a.getCaminhoFoto());
     }
 
     @Transactional(readOnly = true)

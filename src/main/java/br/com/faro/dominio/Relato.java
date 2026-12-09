@@ -1,12 +1,14 @@
 package br.com.faro.dominio;
 
+import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
 @Entity
 @Table(name = "relato", indexes = {
-        @Index(name = "idx_relato_busca", columnList = "tipo,status,latitude,longitude")
+        @Index(name = "idx_relato_busca", columnList = "tipo,status,latitude,longitude"),
+        @Index(name = "idx_relato_contato_hash", columnList = "contato_hash")
 })
 public class Relato {
     @Id
@@ -36,8 +38,13 @@ public class Relato {
     @Column(length = 1000)
     private String descricao;
 
-    @Column(nullable = false)
+    /** E-mail de contato, guardado cifrado. */
+    @Convert(converter = EmailCifrado.class)
+    @Column(nullable = false, length = 512)
     private String contato;
+
+    @Column(name = "contato_hash", nullable = false, length = 64)
+    private String contatoHash;
 
     @Column(nullable = false)
     private double latitude;
@@ -98,6 +105,12 @@ public class Relato {
     public void setNomePet(String nomePet) { this.nomePet = nomePet; }
     public String getDescricao() { return descricao; }
     public void setDescricao(String descricao) { this.descricao = descricao; }
+    @PrePersist
+    @PreUpdate
+    void atualizarIndiceContato() {
+        contatoHash = CifraEmail.atual().indice(contato);
+    }
+
     public String getContato() { return contato; }
     public void setContato(String contato) { this.contato = contato; }
     public double getLatitude() { return latitude; }

@@ -1,0 +1,12 @@
+target/
+dados/
+fotos/
+config/
+android/
+e2e/
+docs/
+visao/
+.idea/
+.git/
+*.iml
+*.log

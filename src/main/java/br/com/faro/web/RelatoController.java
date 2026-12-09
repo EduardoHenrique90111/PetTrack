@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -68,9 +69,16 @@ public class RelatoController {
             latitude = exif.latitude();
             longitude = exif.longitude();
         }
-        if (vistoEm == null) vistoEm = exif.tiradaEm();
+        if (vistoEm == null && exif.tiradaEm() != null
+                && exif.tiradaEm().isAfter(Instant.now().minus(Duration.ofDays(cfg.janelaDias())))) {
+            // Uma foto antiga da galeria não deve jogar o relato para meses atrás (ele sairia da busca).
+            vistoEm = exif.tiradaEm();
+        }
         if (vistoEm != null && vistoEm.isAfter(Instant.now().plusSeconds(300))) {
             throw new IllegalArgumentException("A data não pode estar no futuro.");
+        }
+        if (vistoEm != null && vistoEm.isBefore(Instant.now().minus(Duration.ofDays(365)))) {
+            throw new IllegalArgumentException("A data está muito no passado. Confira o dia em que o animal foi visto.");
         }
         validar(latitude, longitude, raioKm);
         if (animal != null && tipo == TipoRelato.PERDIDO) {

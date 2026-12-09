@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:faro-contas;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "faro.fotos.pasta=target/fotos-teste-contas",
+        "pettrack.seguranca.chave=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "pettrack.moderadores=moderador@exemplo.com",
         "pettrack.url-publica=http://pettrack.teste"
 })
@@ -34,6 +36,7 @@ class ContaEPermissoesTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired EnvioEmail envio;
+    @Autowired JdbcTemplate jdbc;
 
     private String auth(String email) throws Exception {
         return Login.bearer(Login.token(mvc, envio, email));
@@ -52,6 +55,26 @@ class ContaEPermissoesTest {
         if (situacao != null) req.param("situacao", situacao);
         String body = mvc.perform(req).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body);
+    }
+
+    @Test
+    void emailsFicamCifradosNoBanco() throws Exception {
+        String email = "cifra.teste@exemplo.com";
+        relato(email, "PERDIDO", png(animal(GRAMA, PRETO, BRANCO, 320, 240)), -23.55, -46.63, null);
+        mvc.perform(get("/api/auth/eu").header(AUTH, auth(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+
+        for (String valor : jdbc.queryForList("SELECT email FROM usuario", String.class)) {
+            assertThat(valor).startsWith("v1:").doesNotContain("@");
+        }
+        for (String valor : jdbc.queryForList("SELECT contato FROM relato", String.class)) {
+            assertThat(valor).startsWith("v1:").doesNotContain("@");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usuario WHERE email_hash IS NULL OR LENGTH(email_hash) <> 64",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usuario WHERE LOWER(email) LIKE '%cifra.teste%'",
+                Integer.class)).isZero();
     }
 
     @Test
@@ -216,6 +239,13 @@ class ContaEPermissoesTest {
                 .andExpect(jsonPath("$.relato.porte").value("GRANDE"))
                 .andReturn().getResponse().getContentAsString();
         long alertaId = json.readTree(alerta).at("/relato/id").asLong();
+
+        // O mesmo pet não ganha um segundo alerta aberto.
+        mvc.perform(multipart("/api/relatos").header(AUTH, auth("tutor.pet@exemplo.com"))
+                        .param("tipo", "PERDIDO").param("animalId", "" + animalId)
+                        .param("latitude", "-23.59").param("longitude", "-46.63"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(containsString("já tem um alerta aberto")));
 
         mvc.perform(get("/api/animais/" + animalId).header(AUTH, auth("tutor.pet@exemplo.com")))
                 .andExpect(jsonPath("$.perdido").value(true))

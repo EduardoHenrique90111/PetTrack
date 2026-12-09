@@ -34,7 +34,11 @@ Tudo funciona no servidor:
 - **Níveis, medalhas e ranking do bairro** calculados no servidor a partir do que a pessoa faz.
 - **Denúncias e moderação.** Qualquer conta denuncia um registro; moderadores mantêm ou removem, e
   quem publicou é avisado.
-- **Mapa interativo** que busca os alertas da área visível, filtra e procura endereço.
+- **Mapa interativo** que busca os alertas da área visível e filtra.
+- **Busca de endereço com sugestões** enquanto digita, no mapa e na hora de registrar: entende
+  "R. Victor Barreto, 2288 - Centro, Canoas - RS", CEP, bairro, cidade e nomes de lugares. O pino
+  do relato pode ser arrastado e mostra o endereço do ponto ("Perto de: …"). Os mapas abrem na
+  última região vista.
 - **10 temas de cor** (6 claros e 4 escuros, incluindo alto contraste), salvos na conta.
 
 ## Como rodar
@@ -47,6 +51,11 @@ mvnw.cmd spring-boot:run        # Windows
 ```
 
 Depois abra http://localhost:8080.
+
+No IntelliJ: abra `src/main/java/br/com/faro/FaroApplication.java` e clique no triângulo verde ao
+lado de `main`. O projeto foi feito para o Java 21; ele também roda num Java mais novo (como o
+openjdk-26 que o IntelliJ baixa), porque o `FaroApplication` libera o Byte Buddy do Hibernate.
+Se a porta 8080 estiver ocupada, feche o outro servidor ou rode com `--server.port=8081`.
 
 Testes:
 
@@ -80,6 +89,35 @@ Também dá para usar variáveis de ambiente em vez do arquivo: `PETTRACK_EMAIL_
 `PETTRACK_EMAIL_SENHA` (e `PETTRACK_EMAIL_HOST`/`PETTRACK_EMAIL_PORTA` para outro provedor SMTP).
 O link do e-mail aponta para `pettrack.url-publica` (padrão `http://localhost:8080`); se outras
 pessoas forem abrir o site, troque pelo endereço público (`PETTRACK_URL`).
+
+### Publicar na internet (Render + Neon)
+
+O repositório já tem `Dockerfile` e `render.yaml`. O plano grátis do Render bloqueia SMTP, então lá os
+e-mails saem por um script do Google (Apps Script) na conta do Gmail, chamado por HTTPS.
+
+1. **Banco (Neon):** crie um projeto e copie a *connection string* (`postgresql://...`).
+2. **E-mail (Google Apps Script):** em script.google.com crie um projeto com o conteúdo de
+   `docs/enviar-email.gs`, rode `testarEnvio` (autoriza o Gmail) e `criarSegredo`, e publique como
+   *App da Web* (Executar como: Eu; Acesso: Qualquer pessoa). Copie a URL que termina em `/exec`.
+3. **Render:** *New > Blueprint*, escolha este repositório e preencha `DATABASE_URL`,
+   `PETTRACK_EMAIL_SCRIPT_URL` e `PETTRACK_EMAIL_SEGREDO` (o valor de `SEGREDO` nas propriedades do
+   script). A chave `PETTRACK_CHAVE_DADOS` é gerada pelo Render: não troque depois.
+
+As fotos ficam no banco (tabela `foto`), porque o disco do Render é apagado a cada reinício. No plano
+grátis o site "dorme" depois de 15 minutos sem uso e leva cerca de 1 minuto para acordar.
+
+### Busca de endereços
+
+A busca usa serviços gratuitos do OpenStreetMap e dos Correios, sempre pelo servidor do PetTrack
+(que guarda as respostas em cache e respeita o limite de 1 pedido por segundo do Nominatim):
+**Photon** para as sugestões, **Nominatim** para a busca completa e o endereço de um ponto, e
+**ViaCEP** para CEP. Não precisa de chave. Se quiser, informe um e-mail de contato em
+`PETTRACK_GEO_EMAIL` (o Nominatim pede isso para uso frequente). Para usar outro servidor
+(por exemplo um Nominatim próprio), troque `PETTRACK_NOMINATIM_URL`, `PETTRACK_PHOTON_URL` ou
+`PETTRACK_VIACEP_URL`.
+
+A precisão depende do mapa do OpenStreetMap: em muitas ruas do Brasil o número da casa não está
+cadastrado. Nesse caso a busca acha a rua e avisa, e a pessoa arrasta o pino até o lugar certo.
 
 ### Moderadores
 
@@ -138,10 +176,25 @@ copiadas do protótipo em Python, e devem ser calibrados com pares reais.
   (`faro.fotos.max-pixels`). Fotos antigas (`.img`) são limpas na hora de serem publicadas.
 - **Local.** O ponto do pet perdido e o de quem "está com ele" aparecem como o centro de uma célula
   fixa de cerca de 500 m (`Geo.centroDaCelula`, `LocalPublico`); a distância mostrada é medida entre
-  esses pontos, em passos de 0,1 km. Avistamentos na rua e abrigos ficam no ponto exato.
+  esses pontos, em passos de 0,1 km. Avistamentos na rua e abrigos ficam no ponto exato. Um
+  "encontrado" sem situação informada também fica aproximado. A busca por área do mapa filtra pelo
+  ponto público, então pedir caixas cada vez menores não revela o ponto exato.
 - **Contato.** Nunca sai na API pública. Quem encontrou e o tutor conversam pelo PetTrack.
+- **E-mails cifrados no banco.** O e-mail das contas, dos alertas e dos avisos é gravado cifrado com
+  AES-256-GCM (`CifraEmail`): quem copiar o arquivo do banco vê só `v1:...`. Para achar a conta no
+  login existe ao lado um índice cego (HMAC-SHA256 do e-mail em minúsculas), que não revela o
+  endereço sem a chave. Os logs mostram o e-mail mascarado (`jo***@gmail.com`). E-mails que já
+  estavam no banco são cifrados automaticamente na migração V5.
+- **Chave de dados.** Na primeira execução é criada `config/chave-dados.txt` (fora do Git). Em
+  servidor, prefira a variável `PETTRACK_CHAVE_DADOS` (Base64 de 32 bytes, gere com
+  `openssl rand -base64 32`). **Faça backup da chave junto com o backup do banco**: sem ela os
+  e-mails não podem ser lidos. Se a chave não bater com a do banco, o servidor não sobe e avisa.
 - **Contas.** O código de acesso e o token de sessão são guardados só como hash. A ficha dos pets é
   particular (só o dono vê a foto e os dados até publicar um alerta).
+- **Limites contra abuso.** Cada rede (IP) pede no máximo 30 códigos por hora
+  (`pettrack.auth.codigos-por-ip-hora`, 0 desliga), para ninguém usar o PetTrack para disparar
+  e-mails e queimar a conta do Gmail. Cada conta faz até 20 registros por dia, e um pet só tem um
+  alerta aberto por vez. Ninguém recebe correspondência com os próprios registros.
 
 ## API
 
@@ -163,6 +216,9 @@ Rotas marcadas com 🔒 exigem login (cookie `pt_sessao` ou `Authorization: Bear
 | GET | `/api/relatos/{id}/matches` | Matches de um relato |
 | POST 🔒 | `/api/relatos/{id}/encerrar` | `{"reencontrado": true}` (só quem publicou) |
 | POST 🔒 | `/api/relatos/{id}/denunciar` | `{"motivo": "VENDA", "detalhe"}` |
+| GET | `/api/geo/sugestoes?q=&lat=&lon=` | Sugestões de endereço enquanto digita (Photon, com preferência pela região do mapa) |
+| GET | `/api/geo/buscar?q=&lat=&lon=` | Busca completa: CEP (ViaCEP), rua e número, bairro, cidade ou lugar (Nominatim + Photon) |
+| GET | `/api/geo/endereco?lat=&lon=` | Endereço aproximado de um ponto (204 se não souber) |
 | GET | `/api/matches/{id}` | Um match, com `nivel` e distância entre os pontos públicos |
 | POST 🔒 | `/api/matches/{id}/resposta` | `{"resposta": "E_MEU" \| "TALVEZ" \| "NAO_E"}` (só o tutor); abre a conversa |
 | GET 🔒 | `/api/notificacoes`, `/api/notificacoes/nao-lidas` | Avisos da conta |

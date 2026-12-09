@@ -1,0 +1,23 @@
+# Publicação do PetTrack no Render (plano grátis) com banco no Neon.
+# No Render: New > Blueprint > escolha este repositório. Ele pede os valores marcados com sync: false.
+services:
+  - type: web
+    name: pettrack
+    runtime: docker
+    plan: free
+    region: virginia
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      # Endereço de conexão do Neon (postgresql://usuario:senha@host/banco?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      # Chave que cifra os e-mails no banco. Gerada pelo Render; não troque depois de criada.
+      - key: PETTRACK_CHAVE_DADOS
+        generateValue: true
+      # Endereço do script do Google que envia os e-mails (termina em /exec)
+      - key: PETTRACK_EMAIL_SCRIPT_URL
+        sync: false
+      # Mesmo segredo gravado nas propriedades do script do Google
+      - key: PETTRACK_EMAIL_SEGREDO
+        sync: false

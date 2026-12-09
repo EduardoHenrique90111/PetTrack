@@ -16,3 +16,4 @@ __pycache__/
 
 config/application.properties
 config/application-*.properties
+config/chave-dados.txt

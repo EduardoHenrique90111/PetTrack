@@ -20,6 +20,8 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Deixa os testes rodarem num Java mais novo que o 23 (o Byte Buddy do Hibernate e do Mockito). -->
+        <argLine>-Dnet.bytebuddy.experimental=true</argLine>
     </properties>
 
     <dependencies>

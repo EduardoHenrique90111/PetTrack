@@ -20,6 +20,8 @@
     <string name="tirar_foto">Tirar foto</string>
     <string name="galeria">Escolher da galeria</string>
     <string name="usar_localizacao">Usar minha localização</string>
+    <string name="endereco">Endereço: rua e número, bairro ou CEP</string>
+    <string name="buscar_endereco">Buscar endereço</string>
     <string name="nome_pet">Nome do pet</string>
     <string name="raio_km">Raio de busca (km)</string>
     <string name="detalhes">Detalhes: coleira, cicatriz, comportamento</string>

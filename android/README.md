@@ -16,8 +16,8 @@ App Android nativo em Java que conversa com o backend desta pasta-mãe.
 | Tela | Arquivo | O que faz |
 | --- | --- | --- |
 | Início | `MainActivity`, `activity_main.xml` | Botões "Perdi meu pet", "Encontrei um animal", "Meus avisos"; login pelo código enviado ao e-mail e endereço do servidor |
-| Cadastro | `RelatoActivity`, `activity_relato.xml` | Foto pela câmera ou galeria, espécie, porte, situação, nome, raio, local pelo GPS ou pelo EXIF da foto |
-| Animais parecidos | `MatchesActivity`, `item_match.xml` | Fotos lado a lado, semelhança, distância, "é o meu / talvez / não é", ver no mapa |
+| Cadastro | `RelatoActivity`, `activity_relato.xml` | Foto pela câmera ou galeria (girada conforme o celular), espécie, porte, situação, nome, raio, local pelo GPS, pelo EXIF da foto ou buscando o endereço/CEP, com "Perto de: rua…" para conferir |
+| Animais parecidos | `MatchesActivity`, `item_match.xml` | Fotos lado a lado, semelhança, distância, "é o meu / talvez / não é" (só para o tutor), ver no mapa |
 | Meus avisos | `AvisosActivity` | Lista de avisos; tocar abre o match |
 
 ## Notificações (Task 4)

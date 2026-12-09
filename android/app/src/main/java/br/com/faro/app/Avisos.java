@@ -20,6 +20,10 @@ public final class Avisos {
     }
 
     public static void mostrar(Context c, long id, String mensagem, long matchId) {
+        mostrar(c, id, "PetTrack: animal parecido", mensagem, matchId);
+    }
+
+    public static void mostrar(Context c, long id, String titulo, String mensagem, long matchId) {
         Intent abrir = matchId > 0
                 ? new Intent(c, MatchesActivity.class).putExtra(MatchesActivity.EXTRA_MATCH_ID, matchId)
                 : new Intent(c, AvisosActivity.class);
@@ -27,7 +31,7 @@ public final class Avisos {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CANAL)
                 .setSmallIcon(R.drawable.ic_pata)
-                .setContentTitle("PetTrack: animal parecido")
+                .setContentTitle(titulo)
                 .setContentText(mensagem)
                 .setStyle(new Notification.BigTextStyle().bigText(mensagem))
                 .setContentIntent(pi)

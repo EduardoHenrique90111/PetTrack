@@ -258,21 +258,184 @@ if (window.L) {
   L.Map.include({_onZoomTransitionEnd() { if (this._mapPane) fimDoZoom.call(this); }});
 }
 
+const CHAVE_REGIAO = 'pettrack.mapa.regiao';
+function regiaoSalva() {
+  const r = guardado.ler(CHAVE_REGIAO, null);
+  const ok = r && Array.isArray(r.c) && r.c.length === 2 && r.c.every(Number.isFinite) && Number.isFinite(r.z);
+  return ok ? r : {c: CENTRO, z: 12};
+}
+/* Guarda a região que a pessoa olhou por último, para os próximos mapas abrirem ali e não em São Paulo. */
+function lembrarRegiao(mapa) {
+  mapa.on('moveend', adiar(() => {
+    // Uma visão do país inteiro (zoom baixo) não é "a região da pessoa": só guarda de perto.
+    if (!vivo(mapa) || mapa.getZoom() < 10) return;
+    const c = mapa.getCenter();
+    guardado.gravar(CHAVE_REGIAO, {c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: Math.max(11, Math.min(16, mapa.getZoom()))});
+  }, 500));
+}
 function novoMapa(el, opcoes = {}) {
-  const m = L.map(el, {scrollWheelZoom: false, attributionControl: true, ...opcoes}).setView(CENTRO, 12);
+  const regiao = regiaoSalva();
+  const m = L.map(el, {scrollWheelZoom: false, attributionControl: true, ...opcoes}).setView(regiao.c, regiao.z);
   L.tileLayer(TILES, {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(m);
   mapasAbertos.push(m);
   setTimeout(() => { if (vivo(m)) m.invalidateSize(); }, 60);
   return m;
 }
-function marcador(r, rotulo) {
+function marcador(r, rotulo, opcoes = {}) {
   return L.marker([r.latitude, r.longitude], {
-    icon: L.divIcon({className: '', iconSize: [0, 0], html: `<span class="marcador ${classe(r)}">${esc(rotulo ?? (r.nomePet || ROTULO[classe(r)]))}</span>`})
+    icon: L.divIcon({className: '', iconSize: [0, 0], html: `<span class="marcador ${classe(r)}">${esc(rotulo ?? (r.nomePet || ROTULO[classe(r)]))}</span>`}),
+    ...opcoes
   });
 }
 function enquadrar(mapa, pontos, zoomMax = 15) {
   if (pontos.length === 1) mapa.setView(pontos[0], 14);
   else if (pontos.length) mapa.fitBounds(pontos, {padding: [36, 36], maxZoom: zoomMax});
+}
+/* Se a pessoa já olhou uma região, mostra só os registros perto dela (até 40 km), e não o país inteiro. */
+function enquadrarPerto(mapa, pontos, temRegiao = !!guardado.ler(CHAVE_REGIAO, null)) {
+  if (!temRegiao) { enquadrar(mapa, pontos); return; }
+  const centro = L.latLng(regiaoSalva().c);
+  const perto = pontos.filter(p => centro.distanceTo(p) < 40000);
+  if (perto.length) enquadrar(mapa, perto);
+}
+
+/* ---------- busca de endereço ---------- */
+const PRECISAO = {numero: 'Número', rua: 'Rua', bairro: 'Bairro', cidade: 'Cidade', lugar: 'Lugar'};
+const textoLugar = l => [l.titulo, l.detalhe].filter(Boolean).join(' – ');
+
+/* Leva o mapa até o lugar escolhido, com o zoom certo para o tipo de lugar. */
+function irPara(mapa, l) {
+  if (l.caixa && ['bairro', 'cidade', 'lugar'].includes(l.precisao)) {
+    const [s, o, n, e] = l.caixa;
+    mapa.fitBounds([[s, o], [n, e]], {maxZoom: l.precisao === 'cidade' ? 13 : 16, padding: [20, 20]});
+  } else {
+    mapa.setView([l.latitude, l.longitude], l.precisao === 'numero' ? 18 : l.precisao === 'rua' ? 17 : 16);
+  }
+}
+
+/* GPS do aparelho com mensagens claras para cada problema. */
+function minhaLocalizacao() {
+  return new Promise((ok, erro) => {
+    if (!navigator.geolocation) return erro(new Error('Este navegador não informa a localização.'));
+    if (!window.isSecureContext) return erro(new Error('A localização só funciona com https (ou em localhost).'));
+    navigator.geolocation.getCurrentPosition(ok, e => erro(new Error({
+      1: 'Você bloqueou a localização. Libere nas permissões do navegador (ícone de cadeado ao lado do endereço).',
+      2: 'Não deu para descobrir onde você está agora. Tente de novo ou busque o endereço.',
+      3: 'A localização demorou demais. Tente de novo ou busque o endereço.'
+    }[e.code] || 'Não foi possível obter sua localização.')), {enableHighAccuracy: true, timeout: 12000, maximumAge: 60000});
+  });
+}
+
+const pedirEndereco = (lat, lon) => api(`/api/geo/endereco?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`).catch(() => null);
+
+function campoEndereco(id, dica = 'Rua e número, bairro, cidade ou CEP') {
+  return `<div class="campo-endereco" id="${id}-caixa">
+    <span class="ico-campo">${ico.lupa}</span>
+    <input id="${id}" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="${esc(dica)}"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-lista" aria-label="Buscar endereço">
+    <ul class="sugestoes oculto" id="${id}-lista" role="listbox"></ul>
+  </div>`;
+}
+
+/*
+ * Liga o campo de endereço: sugestões enquanto digita (com preferência para a região do mapa),
+ * setas e Enter no teclado, e busca completa (CEP, rua com número…) ao apertar Enter ou "Ir".
+ */
+function ligarBuscaEndereco(input, {mapa, aoEscolher}) {
+  const lista = $('#' + input.id + '-lista');
+  let itens = [];
+  let ativo = -1;
+  let pedido = 0;
+  let escolhido = '';
+
+  const regiao = () => { const c = mapa.getCenter(); return `&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}`; };
+  const fechar = () => {
+    lista.classList.add('oculto');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    ativo = -1;
+  };
+  const abrir = html => {
+    lista.innerHTML = html;
+    lista.classList.remove('oculto');
+    input.setAttribute('aria-expanded', 'true');
+  };
+  const mensagem = texto => { itens = []; abrir(`<li class="msg" role="presentation">${texto}</li>`); };
+  const desenhar = (lugares, titulo) => {
+    itens = lugares;
+    if (!lugares.length) { fechar(); return; }
+    abrir((titulo ? `<li class="msg" role="presentation">${esc(titulo)}</li>` : '') + lugares.map((l, i) => `
+      <li role="option" id="${input.id}-op-${i}" data-i="${i}" class="${i === ativo ? 'ativo' : ''}" aria-selected="${i === ativo}">
+        <span class="ico-lugar">${ico.pino}</span>
+        <span class="texto-lugar"><b>${esc(l.titulo)}</b>${l.detalhe ? `<small>${esc(l.detalhe)}</small>` : ''}</span>
+        <em class="precisao ${l.precisao}">${PRECISAO[l.precisao] || ''}</em>
+      </li>`).join(''));
+    if (ativo >= 0) input.setAttribute('aria-activedescendant', `${input.id}-op-${ativo}`);
+  };
+  const consultar = async rota => {
+    const q = input.value.trim();
+    const meu = ++pedido;
+    try {
+      const r = await api(`/api/geo/${rota}?q=${encodeURIComponent(q)}${regiao()}`);
+      return meu === pedido ? r : null;
+    } catch (e) {
+      if (meu === pedido) mensagem(esc(e.message));
+      return null;
+    }
+  };
+  const escolher = l => {
+    pedido++;
+    escolhido = input.value = textoLugar(l);
+    fechar();
+    aoEscolher(l);
+  };
+
+  const sugerir = adiar(async () => {
+    const q = input.value.trim();
+    if (q.length < 3 || q === escolhido) { pedido++; fechar(); return; }
+    const r = await consultar('sugestoes');
+    if (r) { ativo = -1; r.length ? desenhar(r) : mensagem('Nenhuma sugestão. Aperte <b>Enter</b> para uma busca completa.'); }
+  }, 250);
+
+  const buscar = async () => {
+    const q = input.value.trim();
+    if (q.length < 2) { input.focus(); return; }
+    if (q === escolhido && itens.length) return;
+    mensagem('Procurando…');
+    const r = await consultar('buscar');
+    if (!r) return;
+    if (!r.length) { mensagem('Não achei esse endereço. Tente “Rua, número, cidade”, só o bairro e a cidade, ou o CEP.'); return; }
+    if (r.length === 1) { escolher(r[0]); return; }
+    ativo = 0;
+    desenhar(r, 'Qual destes?');
+  };
+
+  input.addEventListener('input', () => { escolhido = ''; sugerir(); });
+  input.addEventListener('focus', () => { if (itens.length && input.value.trim() !== escolhido) desenhar(itens); });
+  input.addEventListener('blur', () => setTimeout(fechar, 150));
+  input.addEventListener('keydown', e => {
+    const aberto = !lista.classList.contains('oculto') && itens.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!aberto) return;
+      e.preventDefault();
+      ativo = (ativo + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+      desenhar(itens, lista.querySelector('.msg')?.textContent);
+      $('#' + input.id + '-op-' + ativo)?.scrollIntoView({block: 'nearest'});
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (aberto && ativo >= 0) escolher(itens[ativo]);
+      else buscar();
+    } else if (e.key === 'Escape') {
+      fechar();
+    }
+  });
+  lista.addEventListener('mousedown', e => {
+    const li = e.target.closest('li[data-i]');
+    if (!li) return;
+    e.preventDefault();
+    escolher(itens[+li.dataset.i]);
+  });
+  return {buscar, limpar: () => { input.value = escolhido = ''; itens = []; fechar(); }};
 }
 
 /* ---------- foto ---------- */
@@ -306,9 +469,10 @@ function dialogo(html, aoAbrir) {
   f.className = 'fundo-dialogo';
   f.innerHTML = `<div class="cartao dialogo" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(f);
-  const fechar = () => f.remove();
+  const aoTeclar = e => { if (e.key === 'Escape') fechar(); };
+  const fechar = () => { f.remove(); document.removeEventListener('keydown', aoTeclar); };
   f.addEventListener('click', e => { if (e.target === f) fechar(); });
-  document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { fechar(); document.removeEventListener('keydown', esc); } });
+  document.addEventListener('keydown', aoTeclar);
   aoAbrir?.(f, fechar);
   $('input, textarea, button', f)?.focus();
   return fechar;
@@ -607,7 +771,7 @@ ROTAS.inicio = async (args, params, ainda) => {
   const relatos = await api('/api/relatos');
   if (!ainda()) return;
   relatos.slice(0, 30).forEach(r => marcador(r).addTo(mapa).on('click', () => location.hash = '#/animal/' + r.id));
-  enquadrar(mapa, relatos.slice(0, 30).map(r => [r.latitude, r.longitude]));
+  enquadrarPerto(mapa, relatos.slice(0, 30).map(r => [r.latitude, r.longitude]));
   $('#ultimos').innerHTML = relatos.length
     ? relatos.slice(0, 6).map(itemRelato).join('')
     : `<div class="cartao vazio">Nenhum registro aberto por enquanto.<a class="btn" href="#/relatar">Fazer o primeiro relato</a></div>`;
@@ -631,13 +795,12 @@ ROTAS.mapa = async (args, params, ainda) => {
   const tela = moldura({secao: 'mapa', titulo: 'Mapa interativo', subtitulo: 'Alertas e avistamentos perto de você', acao: `<a class="btn pilula" href="#/relatar">+ Marcar ocorrência</a>`, largo: true});
   tela.innerHTML = `
     <section class="cartao form c12" style="gap:10px">
-      <form class="busca-endereco" id="f-endereco">
-        <label class="campo" style="position:relative"><input id="endereco" placeholder="Cidade, bairro ou endereço…" style="padding-left:36px" aria-label="Buscar endereço">
-          <span style="position:absolute;left:12px;top:10px;width:16px;color:var(--suave)">${ico.lupa}</span></label>
+      <form class="busca-endereco" id="f-endereco" role="search">
+        ${campoEndereco('endereco', 'Rua e número, bairro, cidade ou CEP…')}
         <button class="btn mini">Ir</button>
-        <button type="button" class="btn mini branco" id="perto">${ico.alvo} Perto de mim</button>
+        <button type="button" class="btn mini branco" id="perto">${icoPeq(ico.alvo, 14)} Perto de mim</button>
       </form>
-      <div class="duas-colunas" style="grid-template-columns:2fr 1fr 1fr">
+      <div class="filtros-mapa">
         <input id="filtro-texto" placeholder="Filtrar por nome, cor ou detalhe…" aria-label="Filtrar">
         <select id="filtro-situacao" aria-label="Situação"><option value="">Todas situações</option><option value="perdido">Perdidos</option><option value="encontrado">Encontrados</option><option value="avistado">Avistados</option></select>
         <select id="filtro-especie" aria-label="Espécie"><option value="">Todas espécies</option><option value="CACHORRO">Cachorros</option><option value="GATO">Gatos</option></select>
@@ -649,7 +812,9 @@ ROTAS.mapa = async (args, params, ainda) => {
     </section>
     <div class="coluna c4" id="selecionado"></div>`;
 
+  const tinhaRegiao = !!guardado.ler(CHAVE_REGIAO, null);
   const mapa = novoMapa('mapa-alertas', {scrollWheelZoom: true});
+  lembrarRegiao(mapa);
   const porId = new Map((await api('/api/relatos')).map(r => [r.id, r]));
   if (!ainda()) return;
   const camada = L.layerGroup().addTo(mapa);
@@ -659,6 +824,14 @@ ROTAS.mapa = async (args, params, ainda) => {
     $('#selecionado').innerHTML = cartaoSelecionado(r);
     if (matchMedia('(max-width: 959px)').matches && !primeiraVez) $('#selecionado').scrollIntoView({behavior: 'smooth', block: 'nearest'});
   };
+  let mostrados = [];
+  // Conta só o que está dentro da parte do mapa que aparece na tela.
+  const contarVisiveis = () => {
+    if (!vivo(mapa)) return;
+    const area = mapa.getBounds();
+    const n = mostrados.filter(r => area.contains([r.latitude, r.longitude])).length;
+    escrever('#visiveis', `${n} nesta área`);
+  };
   const filtrar = () => {
     const texto = $('#filtro-texto').value.trim().toLowerCase();
     const sit = $('#filtro-situacao').value;
@@ -666,6 +839,7 @@ ROTAS.mapa = async (args, params, ainda) => {
     const visiveis = [...porId.values()].filter(r =>
       (!sit || classe(r) === sit) && (!esp || r.especie === esp) &&
       (!texto || [r.nomePet, r.descricao, ...(r.cores || []), r.padrao].join(' ').toLowerCase().includes(texto)));
+    mostrados = visiveis;
     camada.clearLayers();
     visiveis.forEach(r => {
       marcador(r).addTo(camada).on('click', () => mostrar(r));
@@ -673,10 +847,13 @@ ROTAS.mapa = async (args, params, ainda) => {
         L.circle([r.latitude, r.longitude], {radius: 350, color: '#c62828', weight: 1, dashArray: '3 4', fillOpacity: .06}).addTo(camada);
       }
     });
-    $('#visiveis').textContent = `${visiveis.length} visíve${visiveis.length === 1 ? 'l' : 'is'}`;
+    contarVisiveis();
     if (primeiraVez) {
-      enquadrar(mapa, visiveis.map(r => [r.latitude, r.longitude]));
-      const foco = porId.get(Number(params.get('foco'))) || visiveis[0];
+      const focoPedido = porId.get(Number(params.get('foco')));
+      if (focoPedido) mapa.setView([focoPedido.latitude, focoPedido.longitude], 15);
+      else enquadrarPerto(mapa, visiveis.map(r => [r.latitude, r.longitude]), tinhaRegiao);
+      const area = mapa.getBounds();
+      const foco = focoPedido || visiveis.find(r => area.contains([r.latitude, r.longitude]));
       if (foco) mostrar(foco);
       else $('#selecionado').innerHTML = `<div class="cartao vazio">Nenhum alerta aberto nesta região.<a class="btn mini" href="#/relatar">Marcar uma ocorrência</a></div>`;
       primeiraVez = false;
@@ -693,26 +870,41 @@ ROTAS.mapa = async (args, params, ainda) => {
     } catch (e) { }
   }, 400);
   ['input', 'change'].forEach(ev => ['#filtro-texto', '#filtro-situacao', '#filtro-especie'].forEach(s => $(s).addEventListener(ev, filtrar)));
-  filtrar();
   mapa.on('moveend', carregarArea);
+  mapa.on('moveend', contarVisiveis);
+  filtrar();
 
-  $('#perto').onclick = () => {
-    if (!navigator.geolocation) { aviso('Seu navegador não informa a localização.'); return; }
-    navigator.geolocation.getCurrentPosition(p => mapa.setView([p.coords.latitude, p.coords.longitude], 14),
-      () => aviso('Não foi possível obter sua localização.'));
+  // Marca no mapa o lugar buscado ou a posição da pessoa.
+  const destaque = L.layerGroup().addTo(mapa);
+  const destacar = (latlng, rotulo, precisaoM) => {
+    destaque.clearLayers();
+    if (precisaoM) L.circle(latlng, {radius: precisaoM, color: '#2a5d8f', weight: 1, fillOpacity: .08, interactive: false}).addTo(destaque);
+    L.marker(latlng, {interactive: false, keyboard: false,
+      icon: L.divIcon({className: '', iconSize: [0, 0], html: `<span class="marcador busca">${esc(rotulo)}</span>`})}).addTo(destaque);
   };
-  $('#f-endereco').onsubmit = async e => {
-    e.preventDefault();
-    const q = $('#endereco').value.trim();
-    if (!q) return;
+  const busca = ligarBuscaEndereco($('#endereco'), {
+    mapa,
+    aoEscolher: l => {
+      irPara(mapa, l);
+      destacar([l.latitude, l.longitude], l.precisao === 'cidade' || l.precisao === 'bairro' ? l.titulo : 'Aqui');
+    }
+  });
+  $('#f-endereco').onsubmit = e => { e.preventDefault(); busca.buscar(); };
+  $('#perto').onclick = async () => {
+    const botao = $('#perto');
+    botao.disabled = true;
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=' + encodeURIComponent(q), {headers: {'Accept-Language': 'pt-BR'}});
-      const [lugar] = await r.json();
-      if (!lugar) { aviso('Endereço não encontrado.'); return; }
-      const bb = lugar.boundingbox?.map(Number);
-      if (bb) mapa.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], {maxZoom: 16});
-      else mapa.setView([+lugar.lat, +lugar.lon], 15);
-    } catch (err) { aviso('Não consegui buscar o endereço agora.'); }
+      const p = await minhaLocalizacao();
+      if (!vivo(mapa)) return;
+      const latlng = [p.coords.latitude, p.coords.longitude];
+      mapa.setView(latlng, p.coords.accuracy > 1500 ? 13 : 15);
+      destacar(latlng, 'Você', Math.min(p.coords.accuracy, 3000));
+      busca.limpar();
+    } catch (e) {
+      aviso(e.message);
+    } finally {
+      botao.disabled = false;
+    }
   };
 };
 
@@ -877,7 +1069,7 @@ ROTAS.relatar = async (args, params, ainda) => {
         ${pets.length ? '' : `<span class="suave pequeno">Dica: <a href="#/pet/novo">cadastre seus pets</a> e o alerta sai pronto, com foto e ficha.</span>`}</label>
       <label class="foto-envio" id="area-foto">
         ${ico.camera}<b>Adicionar foto</b><span>Toque para tirar ou escolher. Removemos a localização gravada antes de publicar.</span>
-        <input type="file" accept="image/*" capture="environment" id="foto">
+        <input type="file" accept="image/*" id="foto">
       </label>
       <label class="campo so-perdido"><span>Nome do pet</span><input name="nomePet" maxlength="60"></label>
       <div class="duas-colunas">
@@ -888,8 +1080,10 @@ ROTAS.relatar = async (args, params, ainda) => {
         <select name="situacao"><option value="ESTOU_COM_ELE">Está comigo</option><option value="EM_ABRIGO">Está num abrigo ou clínica</option></select></label>
       <label class="campo"><span>Data e horário</span><input type="datetime-local" name="vistoEm" value="${agora()}" max="${agora()}"></label>
       <div class="campo"><span class="rotulo"><span id="rotulo-local">Último local visto</span><button type="button" class="link" id="usar-local">Usar minha localização</button></span>
+        ${campoEndereco('endereco-relato', 'Buscar rua e número, bairro ou CEP')}
         <div class="mapa form" id="mapa-relato"></div>
-        <span class="suave pequeno" id="dica-local">Toque no mapa para marcar o ponto.</span></div>
+        <span class="suave pequeno" id="dica-local">Busque o endereço acima ou toque no mapa para marcar o ponto.</span>
+        <span class="pequeno endereco-ponto oculto" id="endereco-ponto" aria-live="polite"></span></div>
       <label class="campo so-perdido"><span>Área de busca (<b id="raio-valor">10 km</b>)</span><input type="range" name="raioKm" min="2" max="30" value="10"></label>
       <label class="campo"><span>Descrição</span><textarea name="descricao" maxlength="1000" placeholder="Coleira, cicatriz, comportamento…"></textarea></label>
       <p class="erro" id="erro-relato" role="alert"></p>
@@ -910,24 +1104,54 @@ ROTAS.relatar = async (args, params, ainda) => {
 
   const form = $('#f-relato');
   const mapa = novoMapa('mapa-relato');
+  lembrarRegiao(mapa);
   let pino = null;
   let circulo = null;
-  const desenharPonto = centralizar => {
+  let pedidoEndereco = 0;
+  // Mostra o endereço do ponto marcado, para a pessoa conferir se está no lugar certo.
+  const descrever = adiar(async () => {
+    if (!ponto) return;
+    const meu = ++pedidoEndereco;
+    const l = await pedirEndereco(ponto[0], ponto[1]);
+    const el = $('#endereco-ponto');
+    if (!ainda() || meu !== pedidoEndereco || !el) return;
+    el.classList.toggle('oculto', !l);
+    el.innerHTML = l ? `${icoPeq(ico.pino, 12)} Perto de <b>${esc(textoLugar(l))}</b>` : '';
+  }, 350);
+  // modo: 'area' mostra a área de busca inteira, 'ponto' aproxima no pino, 'nada' não mexe no mapa.
+  const desenharPonto = (modo = 'nada') => {
     if (!ponto) return;
     const r = {tipo: tipo === 'perdido' ? 'PERDIDO' : 'ENCONTRADO', situacao: tipo === 'avistamento' ? 'VI_PASSANDO' : null, latitude: ponto[0], longitude: ponto[1]};
     pino?.remove();
     circulo?.remove();
     circulo = null;
-    pino = marcador(r, 'Aqui').addTo(mapa);
-    if (tipo === 'perdido') circulo = L.circle(ponto, {radius: form.raioKm.value * 1000, color: '#0b5d3b', weight: 1, fillOpacity: .06}).addTo(mapa);
-    if (centralizar) circulo ? mapa.fitBounds(circulo.getBounds()) : mapa.setView(ponto, 15);
+    pino = marcador(r, 'Aqui', {draggable: true, autoPan: true, title: 'Arraste para ajustar'}).addTo(mapa);
+    pino.on('dragend', () => {
+      const p = pino.getLatLng();
+      marcar(p.lat, p.lng, 'Ponto ajustado.');
+    });
+    if (tipo === 'perdido') circulo = L.circle(ponto, {radius: form.raioKm.value * 1000, color: '#0b5d3b', weight: 1, fillOpacity: .06, interactive: false}).addTo(mapa);
+    if (modo === 'area') circulo ? mapa.fitBounds(circulo.getBounds()) : mapa.setView(ponto, 15);
+    else if (modo === 'ponto') mapa.setView(ponto, Math.max(mapa.getZoom(), 16));
   };
-  const marcar = (lat, lon, dica) => {
+  const marcar = (lat, lon, dica, modo = 'nada') => {
     ponto = [lat, lon];
     $('#dica-local').textContent = dica;
-    desenharPonto(true);
+    desenharPonto(modo);
+    descrever();
   };
-  mapa.on('click', e => marcar(e.latlng.lat, e.latlng.lng, 'Ponto marcado no mapa.'));
+  mapa.on('click', e => marcar(e.latlng.lat, e.latlng.lng, 'Ponto marcado no mapa. Arraste o pino para ajustar.'));
+  ligarBuscaEndereco($('#endereco-relato'), {
+    mapa,
+    aoEscolher: l => {
+      const exato = l.precisao === 'numero' || l.precisao === 'lugar';
+      marcar(l.latitude, l.longitude, exato
+        ? 'Endereço encontrado. Arraste o pino se precisar ajustar.'
+        : l.precisao === 'rua' ? 'Achei a rua, mas não o número exato. Arraste o pino até o lugar certo.'
+          : 'Achei a região. Arraste o pino ou toque no lugar exato.');
+      irPara(mapa, l);
+    }
+  });
 
   progresso().then(p => {
     if (!p) return;
@@ -942,7 +1166,7 @@ ROTAS.relatar = async (args, params, ainda) => {
     $('#titulo-relato').textContent = {perdido: 'Informar desaparecimento', encontrado: 'Informar animal encontrado', avistamento: 'Informar avistamento'}[tipo];
     $('#rotulo-local').textContent = tipo === 'perdido' ? 'Último local visto' : 'Onde você viu o animal';
     $('#publicar').textContent = tipo === 'perdido' ? 'Publicar alerta de desaparecimento' : tipo === 'encontrado' ? 'Publicar e procurar o tutor' : 'Registrar avistamento';
-    desenharPonto(false);
+    desenharPonto();
   };
 
   $('#foto').addEventListener('change', async () => {
@@ -954,7 +1178,7 @@ ROTAS.relatar = async (args, params, ainda) => {
     fd.append('foto', f);
     try {
       const d = await api('/api/relatos/metadados-foto', {method: 'POST', body: fd});
-      if (d.latitude != null && d.longitude != null) marcar(d.latitude, d.longitude, 'Local lido do GPS da foto. Ajuste no mapa se precisar.');
+      if (d.latitude != null && d.longitude != null) marcar(d.latitude, d.longitude, 'Local lido do GPS da foto. Arraste o pino se precisar ajustar.', 'ponto');
       if (d.tiradaEm) {
         const t = new Date(d.tiradaEm);
         form.vistoEm.value = new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -964,6 +1188,8 @@ ROTAS.relatar = async (args, params, ainda) => {
 
   const usarPet = p => {
     petEscolhido = p || null;
+    preencher('#erro-relato', p?.perdido && p.alertaId
+      ? `${esc(p.nome)} já tem um alerta aberto. <a href="#/animal/${p.alertaId}">Abrir o alerta</a> ou <a href="#/buscar/${p.alertaId}">ver as correspondências</a>.` : '');
     if (!p) {
       if (!fotoArquivo) $('#area-foto img')?.remove();
       return;
@@ -977,14 +1203,18 @@ ROTAS.relatar = async (args, params, ainda) => {
   $('#pet-cadastrado').addEventListener('change', e => usarPet(pets.find(p => String(p.id) === e.target.value)));
   if (petInicial) { $('#pet-cadastrado').value = petInicial.id; usarPet(petInicial); }
 
-  form.raioKm.addEventListener('input', () => { $('#raio-valor').textContent = form.raioKm.value + ' km'; desenharPonto(false); });
-  form.raioKm.addEventListener('change', () => desenharPonto(true));
-  $('#usar-local').onclick = () => {
-    if (!navigator.geolocation) { $('#dica-local').textContent = 'Seu navegador não informa a localização. Marque no mapa.'; return; }
+  form.raioKm.addEventListener('input', () => { $('#raio-valor').textContent = form.raioKm.value + ' km'; desenharPonto(); });
+  form.raioKm.addEventListener('change', () => desenharPonto('area'));
+  $('#usar-local').onclick = async () => {
     $('#dica-local').textContent = 'Buscando sua localização…';
-    navigator.geolocation.getCurrentPosition(
-      p => marcar(p.coords.latitude, p.coords.longitude, 'Usando a localização do seu aparelho.'),
-      () => $('#dica-local').textContent = 'Não foi possível obter sua localização. Marque o ponto no mapa.');
+    try {
+      const p = await minhaLocalizacao();
+      if (!ainda()) return;
+      const longe = p.coords.accuracy > 200 ? ` A precisão é de uns ${Math.round(p.coords.accuracy)} m: confira e arraste o pino se precisar.` : ' Arraste o pino se precisar ajustar.';
+      marcar(p.coords.latitude, p.coords.longitude, 'Usando a localização do seu aparelho.' + longe, 'ponto');
+    } catch (e) {
+      escrever('#dica-local', e.message + ' Você também pode buscar o endereço ou tocar no mapa.');
+    }
   };
 
   form.onsubmit = async e => {
@@ -993,7 +1223,7 @@ ROTAS.relatar = async (args, params, ainda) => {
     erro.textContent = '';
     const usarFotoDoPet = tipo === 'perdido' && petEscolhido?.fotoUrl && !fotoArquivo;
     if (!fotoArquivo && !usarFotoDoPet) { erro.textContent = 'Adicione uma foto do animal.'; return; }
-    if (!ponto) { erro.textContent = 'Marque no mapa onde o animal foi visto.'; return; }
+    if (!ponto) { erro.textContent = 'Busque o endereço ou marque no mapa onde o animal foi visto.'; return; }
     if (form.vistoEm.value && new Date(form.vistoEm.value) > new Date(Date.now() + 60000)) { erro.textContent = 'A data não pode estar no futuro.'; return; }
     const fd = new FormData();
     fd.append('tipo', tipo === 'perdido' ? 'PERDIDO' : 'ENCONTRADO');

@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.app.AlertDialog;
 import android.location.Location;
 import android.location.LocationManager;
 import android.media.ExifInterface;
@@ -26,6 +28,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -61,7 +66,7 @@ public class RelatoActivity extends Activity {
 
     private ImageView previa;
     private Spinner especie, porte, situacao;
-    private EditText nome, raio, detalhes;
+    private EditText nome, raio, detalhes, endereco;
     private TextView textoLocal;
     private ProgressBar progresso;
     private Button enviar;
@@ -81,6 +86,7 @@ public class RelatoActivity extends Activity {
         nome = findViewById(R.id.campoNome);
         raio = findViewById(R.id.campoRaio);
         detalhes = findViewById(R.id.campoDetalhes);
+        endereco = findViewById(R.id.campoEndereco);
         textoLocal = findViewById(R.id.textoLocal);
         progresso = findViewById(R.id.progresso);
         enviar = findViewById(R.id.botaoEnviar);
@@ -97,7 +103,80 @@ public class RelatoActivity extends Activity {
         findViewById(R.id.botaoGaleria).setOnClickListener(v -> startActivityForResult(
                 new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), PEDIDO_GALERIA));
         findViewById(R.id.botaoLocal).setOnClickListener(v -> pedirLocalizacao());
+        findViewById(R.id.botaoBuscarEndereco).setOnClickListener(v -> buscarEndereco());
         enviar.setOnClickListener(v -> enviarRelato());
+
+        if (estado != null) {
+            String caminho = estado.getString("arquivoCamera");
+            if (caminho != null) arquivoCamera = new File(caminho);
+            if (estado.containsKey("latitude")) {
+                definirLocal(estado.getDouble("latitude"), estado.getDouble("longitude"), estado.getString("origemLocal", "Local marcado"));
+            }
+        }
+    }
+
+    private String origemLocal = "Local marcado";
+
+    @Override
+    protected void onSaveInstanceState(Bundle saida) {
+        super.onSaveInstanceState(saida);
+        // O app da câmera pode fazer o Android fechar esta tela; sem isto a foto tirada se perdia.
+        if (arquivoCamera != null) saida.putString("arquivoCamera", arquivoCamera.getAbsolutePath());
+        if (latitude != null) {
+            saida.putDouble("latitude", latitude);
+            saida.putDouble("longitude", longitude);
+            saida.putString("origemLocal", origemLocal);
+        }
+    }
+
+    /** Busca o endereço digitado no servidor (rua e número, bairro, cidade ou CEP). */
+    private void buscarEndereco() {
+        String q = endereco.getText().toString().trim();
+        if (q.length() < 3) {
+            endereco.setError("Digite a rua e o número, o bairro ou o CEP");
+            return;
+        }
+        textoLocal.setText("Procurando o endereço...");
+        fundo.execute(() -> {
+            try {
+                StringBuilder caminho = new StringBuilder("/api/geo/buscar?q=").append(ApiCliente.codificar(q));
+                if (latitude != null) caminho.append("&lat=").append(latitude).append("&lon=").append(longitude);
+                JSONArray lugares = new JSONArray(new ApiCliente(this).get(caminho.toString()));
+                runOnUiThread(() -> escolherLugar(lugares));
+            } catch (Exception e) {
+                runOnUiThread(() -> textoLocal.setText("Não deu para buscar o endereço: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void escolherLugar(JSONArray lugares) {
+        if (lugares.length() == 0) {
+            textoLocal.setText("Não achei esse endereço. Tente \"Rua, número, cidade\" ou o CEP.");
+            return;
+        }
+        if (lugares.length() == 1) {
+            usarLugar(lugares.optJSONObject(0));
+            return;
+        }
+        String[] nomes = new String[lugares.length()];
+        for (int i = 0; i < nomes.length; i++) nomes[i] = textoDoLugar(lugares.optJSONObject(i));
+        new AlertDialog.Builder(this)
+                .setTitle("Qual destes?")
+                .setItems(nomes, (d, i) -> usarLugar(lugares.optJSONObject(i)))
+                .setNegativeButton("Cancelar", (d, i) -> textoLocal.setText(""))
+                .show();
+    }
+
+    private void usarLugar(JSONObject l) {
+        String precisao = l.optString("precisao");
+        String aviso = "numero".equals(precisao) || "lugar".equals(precisao) ? ""
+                : "rua".equals(precisao) ? " (achei a rua, não o número exato)" : " (região aproximada)";
+        definirLocal(l.optDouble("latitude"), l.optDouble("longitude"), textoDoLugar(l) + aviso, false);
+    }
+
+    private static String textoDoLugar(JSONObject l) {
+        String detalhe = l.isNull("detalhe") ? "" : l.optString("detalhe");
+        return l.optString("titulo") + (detalhe.isEmpty() ? "" : " – " + detalhe);
     }
 
     private ArrayAdapter<String> adaptador(String[] rotulos) {
@@ -131,14 +210,14 @@ public class RelatoActivity extends Activity {
             try {
                 byte[] original = lerBytes(uri);
                 double[] gps = lerGps(uri);
-                byte[] reduzida = reduzir(original);
+                byte[] reduzida = reduzir(original, lerOrientacao(uri));
                 runOnUiThread(() -> {
                     foto = reduzida;
                     previa.setImageBitmap(BitmapFactory.decodeByteArray(reduzida, 0, reduzida.length));
                     if (gps != null) definirLocal(gps[0], gps[1], "Local lido do GPS da foto");
                     else if (pedido == PEDIDO_CAMERA && latitude == null) pedirLocalizacao();
                 });
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 runOnUiThread(() -> Toast.makeText(this, "Não foi possível ler a foto", Toast.LENGTH_LONG).show());
             }
         });
@@ -163,7 +242,19 @@ public class RelatoActivity extends Activity {
         }
     }
 
-    private static byte[] reduzir(byte[] original) {
+    private int lerOrientacao(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            return new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (Exception e) {
+            return ExifInterface.ORIENTATION_NORMAL;
+        }
+    }
+
+    /**
+     * Reduz a foto para no máximo ~1600 px. Ao recomprimir, o JPEG perde a etiqueta de orientação
+     * do EXIF, então a foto é girada aqui; antes as fotos em pé chegavam deitadas no servidor.
+     */
+    private static byte[] reduzir(byte[] original, int orientacao) throws IOException {
         BitmapFactory.Options op = new BitmapFactory.Options();
         op.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(original, 0, original.length, op);
@@ -172,6 +263,23 @@ public class RelatoActivity extends Activity {
         op = new BitmapFactory.Options();
         op.inSampleSize = amostra;
         Bitmap bmp = BitmapFactory.decodeByteArray(original, 0, original.length, op);
+        if (bmp == null) throw new IOException("Arquivo não é uma imagem");
+        Matrix m = new Matrix();
+        switch (orientacao) {
+            case ExifInterface.ORIENTATION_ROTATE_90: m.postRotate(90); break;
+            case ExifInterface.ORIENTATION_ROTATE_180: m.postRotate(180); break;
+            case ExifInterface.ORIENTATION_ROTATE_270: m.postRotate(270); break;
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: m.preScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL: m.preScale(1, -1); break;
+            case ExifInterface.ORIENTATION_TRANSPOSE: m.postRotate(90); m.preScale(-1, 1); break;
+            case ExifInterface.ORIENTATION_TRANSVERSE: m.postRotate(270); m.preScale(-1, 1); break;
+            default: break;
+        }
+        if (!m.isIdentity()) {
+            Bitmap girada = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+            if (girada != bmp) bmp.recycle();
+            bmp = girada;
+        }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         bmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
         return out.toByteArray();
@@ -184,29 +292,61 @@ public class RelatoActivity extends Activity {
             return;
         }
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
-        String provedor = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
-        Location ultima = lm.getLastKnownLocation(provedor);
+        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean rede = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        if (!gps && !rede) {
+            textoLocal.setText("A localização do celular está desligada. Ligue o GPS ou busque o endereço acima.");
+            return;
+        }
+        String provedor = gps ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+        Location ultima;
+        try {
+            ultima = lm.getLastKnownLocation(provedor);
+        } catch (SecurityException | IllegalArgumentException e) {
+            ultima = null;
+        }
         if (ultima != null && System.currentTimeMillis() - ultima.getTime() < 2 * 60_000) {
             definirLocal(ultima.getLatitude(), ultima.getLongitude(), "Sua localização atual");
             return;
         }
         textoLocal.setText("Buscando sua localização...");
-        if (Build.VERSION.SDK_INT >= 30) {
-            lm.getCurrentLocation(provedor, null, getMainExecutor(), loc -> {
-                if (loc != null) definirLocal(loc.getLatitude(), loc.getLongitude(), "Sua localização atual");
-                else textoLocal.setText("Não foi possível obter a localização. Ligue o GPS e tente de novo.");
-            });
-        } else {
-            lm.requestSingleUpdate(provedor, loc -> definirLocal(loc.getLatitude(), loc.getLongitude(),
-                    "Sua localização atual"), Looper.getMainLooper());
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                lm.getCurrentLocation(provedor, null, getMainExecutor(), loc -> {
+                    if (loc != null) definirLocal(loc.getLatitude(), loc.getLongitude(), "Sua localização atual");
+                    else textoLocal.setText("Não foi possível obter a localização. Ligue o GPS ou busque o endereço.");
+                });
+            } else {
+                lm.requestSingleUpdate(provedor, loc -> definirLocal(loc.getLatitude(), loc.getLongitude(),
+                        "Sua localização atual"), Looper.getMainLooper());
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            textoLocal.setText("Não foi possível obter a localização. Busque o endereço acima.");
         }
     }
 
     private void definirLocal(double lat, double lon, String origem) {
+        definirLocal(lat, lon, origem, true);
+    }
+
+    /** Marca o ponto e, se veio do GPS, mostra o endereço aproximado para a pessoa conferir. */
+    private void definirLocal(double lat, double lon, String origem, boolean descrever) {
         latitude = lat;
         longitude = lon;
-        textoLocal.setText(String.format(Locale.US, "%s: %.5f, %.5f", origem, lat, lon));
+        origemLocal = origem;
+        textoLocal.setText(origem);
+        if (!descrever) return;
+        fundo.execute(() -> {
+            try {
+                String r = new ApiCliente(this).get(String.format(Locale.US, "/api/geo/endereco?lat=%.6f&lon=%.6f", lat, lon));
+                if (r == null || r.trim().isEmpty()) return;
+                String texto = textoDoLugar(new JSONObject(r));
+                runOnUiThread(() -> {
+                    if (latitude != null && latitude == lat && longitude == lon) textoLocal.setText(origem + "\nPerto de: " + texto);
+                });
+            } catch (Exception ignorado) {
+            }
+        });
     }
 
     @Override

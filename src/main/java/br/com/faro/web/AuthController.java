@@ -1,6 +1,7 @@
 package br.com.faro.web;
 
 import br.com.faro.dominio.Usuario;
+import br.com.faro.seguranca.LimitePorIp;
 import br.com.faro.seguranca.Logado;
 import br.com.faro.seguranca.UsuarioLogadoResolver;
 import br.com.faro.servico.AutenticacaoService;
@@ -18,9 +19,11 @@ import java.time.Instant;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AutenticacaoService auth;
+    private final LimitePorIp limite;
 
-    public AuthController(AutenticacaoService auth) {
+    public AuthController(AutenticacaoService auth, LimitePorIp limite) {
         this.auth = auth;
+        this.limite = limite;
     }
 
     public record PedidoCodigo(String email, String nome, String bairro) {}
@@ -37,8 +40,9 @@ public class AuthController {
     }
 
     @PostMapping("/codigo")
-    public AutenticacaoService.Pedido codigo(@RequestBody PedidoCodigo corpo) {
+    public AutenticacaoService.Pedido codigo(@RequestBody PedidoCodigo corpo, HttpServletRequest req) {
         if (corpo == null) throw new IllegalArgumentException("Digite um e-mail válido.");
+        limite.registrar(req.getRemoteAddr());
         return auth.solicitarCodigo(corpo.email(), corpo.nome(), corpo.bairro());
     }
 

@@ -1,5 +1,6 @@
 package br.com.faro.dominio;
 
+import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -11,8 +12,14 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    /** Guardado cifrado (AES-GCM); veja {@link CifraEmail}. */
+    @Convert(converter = EmailCifrado.class)
+    @Column(nullable = false, length = 512)
     private String email;
+
+    /** Índice cego do e-mail, usado para buscar a conta sem decifrar a tabela. */
+    @Column(name = "email_hash", nullable = false, length = 64)
+    private String emailHash;
 
     @Column(length = 80)
     private String nome;
@@ -41,6 +48,12 @@ public class Usuario {
         this.email = email;
     }
 
+    @PrePersist
+    @PreUpdate
+    void atualizarIndice() {
+        emailHash = CifraEmail.atual().indice(email);
+    }
+
     public boolean isModerador() {
         return papel == Papel.MODERADOR;
     }
@@ -58,6 +71,7 @@ public class Usuario {
     public Long getId() { return id; }
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+    public String getEmailHash() { return emailHash; }
     public String getNome() { return nome; }
     public void setNome(String nome) { this.nome = nome; }
     public String getBairro() { return bairro; }

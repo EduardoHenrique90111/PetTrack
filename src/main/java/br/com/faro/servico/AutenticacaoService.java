@@ -1,6 +1,7 @@
 package br.com.faro.servico;
 
 import br.com.faro.dominio.*;
+import br.com.faro.seguranca.CifraEmail;
 import br.com.faro.seguranca.Tokens;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -39,10 +40,12 @@ public class AutenticacaoService {
     private final EnvioEmail envio;
     private final ModelosEmail modelos;
     private final Set<String> moderadores;
+    private final CifraEmail cifra;
 
     public AutenticacaoService(UsuarioRepository usuarios, CodigoAcessoRepository codigos, SessaoRepository sessoes,
                                RelatoRepository relatos, NotificacaoRepository notificacoes, EnvioEmail envio,
-                               ModelosEmail modelos, @Value("${pettrack.moderadores:}") String moderadores) {
+                               ModelosEmail modelos, @Value("${pettrack.moderadores:}") String moderadores,
+                               CifraEmail cifra) {
         this.usuarios = usuarios;
         this.codigos = codigos;
         this.sessoes = sessoes;
@@ -50,6 +53,7 @@ public class AutenticacaoService {
         this.notificacoes = notificacoes;
         this.envio = envio;
         this.modelos = modelos;
+        this.cifra = cifra;
         this.moderadores = Arrays.stream(moderadores.split("[,;\\s]+"))
                 .map(s -> s.trim().toLowerCase(Locale.ROOT)).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
     }
@@ -57,7 +61,7 @@ public class AutenticacaoService {
     @Transactional
     public Pedido solicitarCodigo(String emailBruto, String nome, String bairro) {
         String email = normalizar(emailBruto);
-        Usuario u = usuarios.findByEmail(email).orElseGet(() -> usuarios.save(new Usuario(email)));
+        Usuario u = usuarios.findByEmailHash(cifra.indice(email)).orElseGet(() -> usuarios.save(new Usuario(email)));
         if (!u.isEmailVerificado() || !temTexto(u.getNome())) {
             if (temTexto(nome)) u.setNome(limitar(nome, 80));
             if (temTexto(bairro)) u.setBairro(limitar(bairro, 80));
@@ -86,7 +90,7 @@ public class AutenticacaoService {
         String email = normalizar(emailBruto);
         String codigo = codigoBruto == null ? "" : codigoBruto.replaceAll("\\D", "");
         String invalido = "Código inválido ou expirado. Peça um novo código.";
-        Usuario u = usuarios.findByEmail(email).orElseThrow(() -> new IllegalArgumentException(invalido));
+        Usuario u = usuarios.findByEmailHash(cifra.indice(email)).orElseThrow(() -> new IllegalArgumentException(invalido));
         CodigoAcesso c = codigos.findFirstByUsuarioIdAndUsadoFalseOrderByCriadoEmDesc(u.getId())
                 .orElseThrow(() -> new IllegalArgumentException(invalido));
         if (c.getExpiraEm().isBefore(Instant.now())) {
@@ -109,8 +113,9 @@ public class AutenticacaoService {
         u.setUltimoAcesso(Instant.now());
         promover(u);
         if (novo) {
-            relatos.assumirAntigos(u.getId(), email);
-            notificacoes.assumirAntigas(u.getId(), email);
+            String indice = cifra.indice(email);
+            relatos.assumirAntigos(u.getId(), indice);
+            notificacoes.assumirAntigas(u.getId(), indice);
         }
         sessoes.apagarVencidas(Instant.now());
         String token = Tokens.novoToken();

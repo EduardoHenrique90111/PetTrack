@@ -50,9 +50,11 @@ public interface RelatoRepository extends JpaRepository<Relato, Long> {
 
     long countByCriadoEmAfter(Instant desde);
 
+    long countByUsuarioIdAndCriadoEmAfter(Long usuarioId, Instant desde);
+
     @Modifying
-    @Query("update Relato r set r.usuarioId = :usuarioId where r.usuarioId is null and lower(r.contato) = :email")
-    int assumirAntigos(@Param("usuarioId") Long usuarioId, @Param("email") String email);
+    @Query("update Relato r set r.usuarioId = :usuarioId where r.usuarioId is null and r.contatoHash = :contatoHash")
+    int assumirAntigos(@Param("usuarioId") Long usuarioId, @Param("contatoHash") String contatoHash);
 
     @Modifying
     @Query("update Relato r set r.animalId = null where r.animalId = :animalId")

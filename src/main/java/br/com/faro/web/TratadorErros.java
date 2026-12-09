@@ -1,5 +1,6 @@
 package br.com.faro.web;
 
+import br.com.faro.geo.GeoIndisponivel;
 import br.com.faro.servico.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -58,6 +59,11 @@ public class TratadorErros {
 
     @ExceptionHandler(EnvioIndisponivel.class)
     public ProblemDetail envioIndisponivel(EnvioIndisponivel e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(GeoIndisponivel.class)
+    public ProblemDetail geoIndisponivel(GeoIndisponivel e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 }

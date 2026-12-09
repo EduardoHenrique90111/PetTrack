@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:faro-teste;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "faro.fotos.pasta=target/fotos-teste",
+        "pettrack.seguranca.chave=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "pettrack.moderadores=moderacao@exemplo.com"
 })
 @AutoConfigureMockMvc
@@ -163,6 +164,34 @@ class FluxoRelatoTest {
         mvc.perform(multipart("/api/relatos/metadados-foto").file(new MockMultipartFile("foto", "p.jpg", "image/jpeg", publicada)))
                 .andExpect(jsonPath("$.latitude").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.tiradaEm").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void buscaPorAreaNaoRevelaOPontoExatoDeQuemPublicou() throws Exception {
+        double lat = -23.6101, lon = -46.7012;
+        JsonNode r = cadastrar("PERDIDO", png(animal(GRAMA, CARAMELO, null, 64, 64)), lat, lon, "privado@exemplo.com", null).get("relato");
+        long id = r.get("id").asLong();
+        double[] centro = br.com.faro.match.Geo.centroDaCelula(lat, lon, 500);
+        double d = 0.00005;
+        assertThat(Math.abs(centro[0] - lat) > d || Math.abs(centro[1] - lon) > d).as("o centro da célula fica longe do ponto").isTrue();
+
+        String pertoDoPontoReal = mvc.perform(get("/api/relatos").param("latMin", "" + (lat - d)).param("latMax", "" + (lat + d))
+                        .param("lonMin", "" + (lon - d)).param("lonMax", "" + (lon + d)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(pertoDoPontoReal).findValuesAsText("id")).doesNotContain("" + id);
+
+        String pertoDoCentro = mvc.perform(get("/api/relatos").param("latMin", "" + (centro[0] - d)).param("latMax", "" + (centro[0] + d))
+                        .param("lonMin", "" + (centro[1] - d)).param("lonMax", "" + (centro[1] + d)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(pertoDoCentro).findValuesAsText("id")).contains("" + id);
+
+        // Encontrado sem dizer a situação também fica com o local aproximado.
+        String semSituacao = mvc.perform(multipart("/api/relatos")
+                        .file(new MockMultipartFile("foto", "f.png", "image/png", png(animal(GRAMA, PRETO, null, 64, 64))))
+                        .header("Authorization", auth("privado@exemplo.com"))
+                        .param("tipo", "ENCONTRADO").param("latitude", "" + lat).param("longitude", "" + lon))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(semSituacao).at("/relato/localAproximado").asBoolean()).isTrue();
     }
 
     @Test

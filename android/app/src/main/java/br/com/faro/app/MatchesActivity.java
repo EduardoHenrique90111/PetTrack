@@ -24,6 +24,15 @@ public class MatchesActivity extends Activity {
     public static final String EXTRA_CADASTRO = "cadastro";
     public static final String EXTRA_MATCH_ID = "matchId";
 
+    private static final java.util.Map<String, String> STATUS = new java.util.HashMap<>();
+    static {
+        STATUS.put("SUGERIDO", "aguardando o tutor");
+        STATUS.put("NOTIFICADO", "tutor avisado");
+        STATUS.put("TALVEZ", "tutor vai conferir");
+        STATUS.put("CONFIRMADO", "confirmado pelo tutor");
+        STATUS.put("DESCARTADO", "descartado");
+    }
+
     private final ExecutorService fundo = Executors.newFixedThreadPool(3);
     private LinearLayout lista;
     private TextView resumo;
@@ -82,10 +91,17 @@ public class MatchesActivity extends Activity {
             ((TextView) item.findViewById(R.id.textoScore)).setText(String.format(Locale.forLanguageTag("pt-BR"),
                     "%s · cerca de %.1f km", Character.toUpperCase(nivel.charAt(0)) + nivel.substring(1),
                     m.getDouble("distanciaKm")));
+            String nomePet = perdido.isNull("nomePet") || perdido.optString("nomePet").isEmpty() ? "Pet" : perdido.optString("nomePet");
+            String status = m.optString("status");
             ((TextView) item.findViewById(R.id.textoDetalhe)).setText(String.format(Locale.forLanguageTag("pt-BR"),
                     "%s · %s · %s\nCompare as fotos: só o tutor confirma se é o mesmo animal.",
-                    perdido.optString("nomePet", "Pet").isEmpty() ? "Pet" : perdido.optString("nomePet", "Pet"),
-                    juntar(encontrado.getJSONArray("cores")), m.getString("status")));
+                    nomePet, juntar(encontrado.getJSONArray("cores")), STATUS.getOrDefault(status, status)));
+            // Só o tutor responde, e só enquanto não decidiu (antes, quem encontrou via os botões e recebia erro).
+            boolean podeResponder = m.optBoolean("souTutor") && !"CONFIRMADO".equals(status) && !"DESCARTADO".equals(status);
+            int visivel = podeResponder ? View.VISIBLE : View.GONE;
+            item.findViewById(R.id.botaoEMeu).setVisibility(visivel);
+            item.findViewById(R.id.botaoTalvez).setVisibility(visivel);
+            item.findViewById(R.id.botaoNaoE).setVisibility(visivel);
             carregarFoto(item.findViewById(R.id.fotoPerdido), perdido.getString("fotoUrl"));
             carregarFoto(item.findViewById(R.id.fotoEncontrado), encontrado.getString("fotoUrl"));
             item.findViewById(R.id.botaoEMeu).setOnClickListener(v -> responder(item, id, "E_MEU"));
