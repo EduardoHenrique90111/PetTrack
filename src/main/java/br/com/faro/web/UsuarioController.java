@@ -26,10 +26,18 @@ public class UsuarioController {
 
     public record Perfil(String nome, String bairro, String tema) {}
 
+    public record TrocaSenha(String senhaAtual, String novaSenha) {}
+
     @PutMapping("/eu")
     public UsuarioDto atualizar(@Logado Usuario u, @RequestBody Perfil corpo) {
         if (corpo == null) throw new IllegalArgumentException("Nada para atualizar.");
         return UsuarioDto.de(auth.atualizarPerfil(u.getId(), corpo.nome(), corpo.bairro(), corpo.tema()));
+    }
+
+    @PutMapping("/eu/senha")
+    public UsuarioDto senha(@Logado Usuario u, @RequestBody TrocaSenha corpo) {
+        if (corpo == null) throw new IllegalArgumentException("Informe a nova senha.");
+        return UsuarioDto.de(auth.definirSenha(u.getId(), corpo.senhaAtual(), corpo.novaSenha()));
     }
 
     @PostMapping("/eu/foto")

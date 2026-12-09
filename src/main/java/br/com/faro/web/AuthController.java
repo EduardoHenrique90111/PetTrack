@@ -21,14 +21,22 @@ public class AuthController {
     private final AutenticacaoService auth;
     private final LimitePorIp limite;
 
+    /** Senhas erradas por rede: freia quem tenta adivinhar senhas de várias contas. Acertos não contam. */
+    private final LimitePorIp limiteSenha = new LimitePorIp(30, Duration.ofMinutes(15),
+            "Muitas tentativas de entrar a partir desta rede. Espere alguns minutos.");
+
     public AuthController(AutenticacaoService auth, LimitePorIp limite) {
         this.auth = auth;
         this.limite = limite;
     }
 
-    public record PedidoCodigo(String email, String nome, String bairro) {}
+    /** proposito: "cadastro", "senha" (esqueci minha senha) ou vazio (entrar só com o código). */
+    public record PedidoCodigo(String email, String nome, String bairro, String proposito) {}
 
-    public record Verificacao(String email, String codigo) {}
+    /** senha: opcional; quando vem, cria ou troca a senha da conta junto com a confirmação do código. */
+    public record Verificacao(String email, String codigo, String senha) {}
+
+    public record Login(String email, String senha) {}
 
     public record SessaoAberta(UsuarioDto usuario, boolean novo, String token, Instant expiraEm) {}
 
@@ -43,13 +51,30 @@ public class AuthController {
     public AutenticacaoService.Pedido codigo(@RequestBody PedidoCodigo corpo, HttpServletRequest req) {
         if (corpo == null) throw new IllegalArgumentException("Digite um e-mail válido.");
         limite.registrar(req.getRemoteAddr());
-        return auth.solicitarCodigo(corpo.email(), corpo.nome(), corpo.bairro());
+        return auth.solicitarCodigo(corpo.email(), corpo.nome(), corpo.bairro(), corpo.proposito());
+    }
+
+    @PostMapping("/entrar")
+    public SessaoAberta entrar(@RequestBody Login corpo, HttpServletRequest req, HttpServletResponse resp) {
+        if (corpo == null) throw new IllegalArgumentException("Informe o e-mail e a senha.");
+        limiteSenha.conferir(req.getRemoteAddr());
+        AutenticacaoService.Acesso acesso;
+        try {
+            acesso = auth.entrar(corpo.email(), corpo.senha());
+        } catch (IllegalArgumentException e) {
+            limiteSenha.registrar(req.getRemoteAddr());
+            throw e;
+        }
+        return abrir(acesso, req, resp);
     }
 
     @PostMapping("/verificar")
     public SessaoAberta verificar(@RequestBody Verificacao corpo, HttpServletRequest req, HttpServletResponse resp) {
         if (corpo == null) throw new IllegalArgumentException("Informe o e-mail e o código.");
-        AutenticacaoService.Acesso a = auth.verificar(corpo.email(), corpo.codigo());
+        return abrir(auth.verificar(corpo.email(), corpo.codigo(), corpo.senha()), req, resp);
+    }
+
+    private SessaoAberta abrir(AutenticacaoService.Acesso a, HttpServletRequest req, HttpServletResponse resp) {
         long segundos = Duration.between(Instant.now(), a.expiraEm()).getSeconds();
         resp.addHeader(HttpHeaders.SET_COOKIE, cookie(a.token(), segundos, req.isSecure()).toString());
         return new SessaoAberta(UsuarioDto.de(a.usuario()), a.novo(), a.token(), a.expiraEm());

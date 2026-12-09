@@ -12,6 +12,6 @@ RUN useradd --create-home pettrack && mkdir -p /app/fotos && chown pettrack /app
 COPY --from=build /app/pettrack.jar /app/pettrack.jar
 USER pettrack
 # O plano grátis do Render tem 512 MB de memória.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1 -Djava.awt.headless=true"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k -Djava.awt.headless=true"
 EXPOSE 8080
 CMD ["java", "-jar", "/app/pettrack.jar"]

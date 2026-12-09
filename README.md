@@ -20,10 +20,14 @@ conquistas e moderação. Capturas em [`docs/telas/`](docs/telas).
 
 Tudo funciona no servidor:
 
-- **Login sem senha por e-mail.** A pessoa digita o e-mail e recebe uma mensagem com um código de
-  6 dígitos e um botão "Confirmar que sou eu". O código vale 10 minutos, é guardado só como hash,
-  trava depois de 5 erros e pode ser reenviado a cada 60 s (no máximo 5 por hora). A sessão fica num
-  cookie `HttpOnly` por 30 dias; o app Android usa o mesmo login com `Authorization: Bearer`.
+- **Login com e-mail e senha.** No cadastro (nome, e-mail e senha) o e-mail é confirmado uma única vez
+  com um código de 6 dígitos; depois a pessoa entra só com e-mail e senha. "Esqueci minha senha" manda
+  um código e deixa criar uma senha nova (e encerra as outras sessões). A senha fica só como hash
+  PBKDF2 com sal (`Senhas`); 5 senhas erradas seguidas travam a conta por 15 minutos, e cada rede tem
+  no máximo 30 erros a cada 15 minutos. Contas antigas, que entravam só com código, criam a senha no
+  primeiro acesso. O código vale 10 minutos, é guardado só como hash, trava depois de 5 erros e pode ser
+  reenviado a cada 60 s (no máximo 5 por hora). A sessão fica num cookie `HttpOnly` por 30 dias; o app
+  Android usa o mesmo login com `Authorization: Bearer`.
 - **Dono dos registros.** Só quem publicou encerra o relato, só o tutor responde "é o meu", e cada
   pessoa só vê os próprios avisos.
 - **Perfis de animais** com foto e ficha guardados no servidor. "Perdi este pet" publica o alerta com
@@ -204,8 +208,10 @@ Rotas marcadas com 🔒 exigem login (cookie `pt_sessao` ou `Authorization: Bear
 
 | Método | Caminho | O que faz |
 | --- | --- | --- |
-| POST | `/api/auth/codigo` | `{"email", "nome"?, "bairro"?}`: manda o código de 6 dígitos por e-mail |
-| POST | `/api/auth/verificar` | `{"email", "codigo"}`: abre a sessão e devolve o usuário e o token |
+| POST | `/api/auth/entrar` | `{"email", "senha"}`: abre a sessão |
+| POST | `/api/auth/codigo` | `{"email", "nome"?, "proposito"?}` (`cadastro` ou `senha`): manda o código de 6 dígitos |
+| POST | `/api/auth/verificar` | `{"email", "codigo", "senha"?}`: confirma o código (e grava a senha), abre a sessão |
+| PUT 🔒 | `/api/usuarios/eu/senha` | `{"senhaAtual"?, "novaSenha"}`: cria ou troca a senha |
 | GET | `/api/auth/sessao` | Quem está conectado (`usuario` nulo se ninguém) |
 | GET 🔒 | `/api/auth/eu` | O usuário conectado |
 | POST | `/api/auth/sair` | Fecha a sessão |

@@ -30,6 +30,16 @@ public class Usuario {
     @Column(length = 30)
     private String tema;
 
+    /** Hash PBKDF2 da senha (null = conta ainda sem senha). */
+    @Column(name = "senha_hash", length = 200)
+    private String senhaHash;
+
+    @Column(name = "senha_falhas", nullable = false)
+    private int senhaFalhas;
+
+    @Column(name = "senha_bloqueada_ate")
+    private Instant senhaBloqueadaAte;
+
     /** Nome da foto de perfil na tabela foto (null = sem foto). */
     @Column(length = 80)
     private String foto;
@@ -82,6 +92,13 @@ public class Usuario {
     public void setBairro(String bairro) { this.bairro = bairro; }
     public String getTema() { return tema; }
     public String getFoto() { return foto; }
+    public String getSenhaHash() { return senhaHash; }
+    public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
+    public boolean temSenha() { return senhaHash != null; }
+    public int getSenhaFalhas() { return senhaFalhas; }
+    public void setSenhaFalhas(int senhaFalhas) { this.senhaFalhas = senhaFalhas; }
+    public Instant getSenhaBloqueadaAte() { return senhaBloqueadaAte; }
+    public void setSenhaBloqueadaAte(Instant senhaBloqueadaAte) { this.senhaBloqueadaAte = senhaBloqueadaAte; }
     public void setFoto(String foto) { this.foto = foto; }
     /** Endereço da foto de perfil, com a versão no fim para o navegador poder guardar em cache. */
     public String fotoUrl() { return foto == null ? null : "/api/usuarios/" + id + "/foto?v=" + foto.replaceAll("[^a-z0-9]", "").substring(6, 14); }

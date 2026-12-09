@@ -23,6 +23,7 @@ public class LimitePorIp {
 
     private final int maximo;
     private final long janelaMs;
+    private final String mensagem;
     private final Map<String, Deque<Long>> pedidos = new LinkedHashMap<>(256, .75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Deque<Long>> e) {
@@ -36,21 +37,37 @@ public class LimitePorIp {
     }
 
     LimitePorIp(int maximo, Duration janela) {
+        this(maximo, janela, "Muitos pedidos de código a partir desta rede. Tente de novo mais tarde.");
+    }
+
+    public LimitePorIp(int maximo, Duration janela, String mensagem) {
         this.maximo = maximo;
         this.janelaMs = janela.toMillis();
+        this.mensagem = mensagem;
     }
 
     public synchronized void registrar(String ip) {
         if (maximo <= 0 || ip == null) return;
+        Deque<Long> fila = recentes(ip);
+        if (fila.size() >= maximo) {
+            throw new MuitasTentativas(mensagem);
+        }
+        fila.addLast(System.currentTimeMillis());
+    }
+
+    /** Só confere se o limite já foi atingido, sem contar este pedido (para contar apenas os erros). */
+    public synchronized void conferir(String ip) {
+        if (maximo <= 0 || ip == null) return;
+        if (recentes(ip).size() >= maximo) throw new MuitasTentativas(mensagem);
+    }
+
+    private Deque<Long> recentes(String ip) {
         long agora = System.currentTimeMillis();
         Deque<Long> fila = pedidos.computeIfAbsent(ip, k -> new ArrayDeque<>());
         for (Iterator<Long> it = fila.iterator(); it.hasNext(); ) {
             if (it.next() < agora - janelaMs) it.remove();
             else break;
         }
-        if (fila.size() >= maximo) {
-            throw new MuitasTentativas("Muitos pedidos de código a partir desta rede. Tente de novo mais tarde.");
-        }
-        fila.addLast(agora);
+        return fila;
     }
 }

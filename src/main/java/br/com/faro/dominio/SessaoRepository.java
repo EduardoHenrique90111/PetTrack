@@ -16,6 +16,10 @@ public interface SessaoRepository extends JpaRepository<Sessao, Long> {
     int apagarPorToken(@Param("tokenHash") String tokenHash);
 
     @Modifying
+    @Query("delete from Sessao s where s.usuarioId = :usuarioId")
+    int apagarDoUsuario(@Param("usuarioId") Long usuarioId);
+
+    @Modifying
     @Query("delete from Sessao s where s.expiraEm < :agora")
     int apagarVencidas(@Param("agora") Instant agora);
 }

@@ -557,3 +557,14 @@ input[type=checkbox] { width: auto; accent-color: var(--primaria); }
   .metricas { grid-template-columns: repeat(4, 1fr); }
   .chat { height: calc(100vh - 140px); }
 }
+
+/* Senha: campo com botão de mostrar */
+.campo > .campo-senha { position: relative; display: block; font-size: inherit; color: inherit; }
+.campo-senha input { width: 100%; padding-right: 42px; }
+.ver-senha { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: none;
+  color: var(--suave); display: grid; place-items: center; cursor: pointer; border-radius: 8px; padding: 0; }
+.ver-senha svg { width: 18px; height: 18px; }
+.ver-senha.ativo, .ver-senha:hover { color: var(--primaria-texto); }
+#cartao-senha summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+#cartao-senha summary::-webkit-details-marker { display: none; }
+#cartao-senha summary b { font-size: 15px; }

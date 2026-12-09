@@ -2,6 +2,7 @@ package br.com.faro.servico;
 
 import br.com.faro.dominio.*;
 import br.com.faro.seguranca.CifraEmail;
+import br.com.faro.seguranca.Senhas;
 import br.com.faro.seguranca.Tokens;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,21 @@ public class AutenticacaoService {
     static final int MAX_CODIGOS_POR_HORA = 5;
     static final Duration ESPERA_REENVIO = Duration.ofSeconds(60);
     static final Duration DURACAO_SESSAO = Duration.ofDays(30);
+    static final int MAX_FALHAS_SENHA = 5;
+    static final Duration BLOQUEIO_SENHA = Duration.ofMinutes(15);
+    static final String SENHA_ERRADA = "E-mail ou senha incorretos. Se você entrava só com código, use \"Esqueci minha senha\" para criar uma.";
+
+    /** Para que o código é pedido: criar conta, redefinir a senha ou (sem valor) entrar só com o código. */
+    public enum Proposito { CADASTRO, SENHA, ACESSO;
+        static Proposito de(String s) {
+            if (s == null || s.isBlank()) return ACESSO;
+            return switch (s.trim().toLowerCase(Locale.ROOT)) {
+                case "cadastro" -> CADASTRO;
+                case "senha" -> SENHA;
+                default -> ACESSO;
+            };
+        }
+    }
 
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$");
     private static final Pattern TEMA = Pattern.compile("^[a-z0-9-]{1,30}$");
@@ -60,8 +76,22 @@ public class AutenticacaoService {
 
     @Transactional
     public Pedido solicitarCodigo(String emailBruto, String nome, String bairro) {
+        return solicitarCodigo(emailBruto, nome, bairro, null);
+    }
+
+    @Transactional
+    public Pedido solicitarCodigo(String emailBruto, String nome, String bairro, String propositoBruto) {
         String email = normalizar(emailBruto);
-        Usuario u = usuarios.findByEmailHash(cifra.indice(email)).orElseGet(() -> usuarios.save(new Usuario(email)));
+        Proposito proposito = Proposito.de(propositoBruto);
+        Optional<Usuario> existente = usuarios.findByEmailHash(cifra.indice(email));
+        if (proposito == Proposito.CADASTRO && existente.filter(x -> x.isEmailVerificado() && x.temSenha()).isPresent()) {
+            throw new Conflito("Já existe uma conta com este e-mail. Entre com sua senha ou use \"Esqueci minha senha\".");
+        }
+        if (proposito == Proposito.SENHA && existente.filter(Usuario::isEmailVerificado).isEmpty()) {
+            // Não conta para ninguém se o e-mail tem conta: responde igual, mas não envia nada.
+            return new Pedido(email, MINUTOS_CODIGO, !envio.configurado(), (int) ESPERA_REENVIO.getSeconds());
+        }
+        Usuario u = existente.orElseGet(() -> usuarios.save(new Usuario(email)));
         if (!u.isEmailVerificado() || !temTexto(u.getNome())) {
             if (temTexto(nome)) u.setNome(limitar(nome, 80));
             if (temTexto(bairro)) u.setBairro(limitar(bairro, 80));
@@ -87,7 +117,17 @@ public class AutenticacaoService {
 
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public Acesso verificar(String emailBruto, String codigoBruto) {
+        return verificar(emailBruto, codigoBruto, null);
+    }
+
+    /**
+     * Confere o código do e-mail. Com {@code novaSenha}, também cria ou troca a senha da conta
+     * (cadastro e "esqueci minha senha"); ao trocar uma senha, as outras sessões abertas são encerradas.
+     */
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public Acesso verificar(String emailBruto, String codigoBruto, String novaSenha) {
         String email = normalizar(emailBruto);
+        if (novaSenha != null) Senhas.validar(novaSenha, email);
         String codigo = codigoBruto == null ? "" : codigoBruto.replaceAll("\\D", "");
         String invalido = "Código inválido ou expirado. Peça um novo código.";
         Usuario u = usuarios.findByEmailHash(cifra.indice(email)).orElseThrow(() -> new IllegalArgumentException(invalido));
@@ -110,13 +150,75 @@ public class AutenticacaoService {
         c.setUsado(true);
         boolean novo = !u.isEmailVerificado();
         u.setEmailVerificado(true);
-        u.setUltimoAcesso(Instant.now());
-        promover(u);
+        if (novaSenha != null) {
+            if (u.temSenha()) sessoes.apagarDoUsuario(u.getId());
+            gravarSenha(u, novaSenha);
+        }
         if (novo) {
             String indice = cifra.indice(email);
             relatos.assumirAntigos(u.getId(), indice);
             notificacoes.assumirAntigas(u.getId(), indice);
         }
+        return abrirSessao(u, novo);
+    }
+
+    /** Entrar com e-mail e senha. Depois de 5 erros seguidos, a conta fica 15 minutos sem aceitar senha. */
+    @Transactional(noRollbackFor = {IllegalArgumentException.class, MuitasTentativas.class})
+    public Acesso entrar(String emailBruto, String senha) {
+        String email;
+        try {
+            email = normalizar(emailBruto);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(SENHA_ERRADA);
+        }
+        Usuario u = usuarios.findByEmailHash(cifra.indice(email)).orElse(null);
+        if (u == null || !u.isEmailVerificado() || !u.temSenha()) {
+            Senhas.confere(senha, null);
+            throw new IllegalArgumentException(SENHA_ERRADA);
+        }
+        Instant agora = Instant.now();
+        if (u.getSenhaBloqueadaAte() != null && u.getSenhaBloqueadaAte().isAfter(agora)) {
+            long minutos = Math.max(1, Duration.between(agora, u.getSenhaBloqueadaAte()).toMinutes() + 1);
+            throw new MuitasTentativas("Muitas tentativas erradas. Tente de novo em " + minutos
+                    + " min ou use \"Esqueci minha senha\".");
+        }
+        if (!Senhas.confere(senha, u.getSenhaHash())) {
+            int falhas = u.getSenhaFalhas() + 1;
+            if (falhas >= MAX_FALHAS_SENHA) {
+                u.setSenhaFalhas(0);
+                u.setSenhaBloqueadaAte(agora.plus(BLOQUEIO_SENHA));
+                throw new MuitasTentativas("Senha errada muitas vezes. Por segurança, espere "
+                        + BLOQUEIO_SENHA.toMinutes() + " min ou use \"Esqueci minha senha\".");
+            }
+            u.setSenhaFalhas(falhas);
+            throw new IllegalArgumentException(SENHA_ERRADA);
+        }
+        u.setSenhaFalhas(0);
+        u.setSenhaBloqueadaAte(null);
+        return abrirSessao(u, false);
+    }
+
+    /** Criar (contas antigas, sem senha) ou trocar a senha estando logado. */
+    @Transactional
+    public Usuario definirSenha(Long usuarioId, String senhaAtual, String novaSenha) {
+        Usuario u = usuarios.findById(usuarioId).orElseThrow(() -> new NoSuchElementException("Conta não encontrada"));
+        if (u.temSenha() && !Senhas.confere(senhaAtual, u.getSenhaHash())) {
+            throw new IllegalArgumentException("A senha atual está incorreta.");
+        }
+        Senhas.validar(novaSenha, u.getEmail());
+        gravarSenha(u, novaSenha);
+        return u;
+    }
+
+    private void gravarSenha(Usuario u, String senha) {
+        u.setSenhaHash(Senhas.gerar(senha));
+        u.setSenhaFalhas(0);
+        u.setSenhaBloqueadaAte(null);
+    }
+
+    private Acesso abrirSessao(Usuario u, boolean novo) {
+        u.setUltimoAcesso(Instant.now());
+        promover(u);
         sessoes.apagarVencidas(Instant.now());
         String token = Tokens.novoToken();
         Instant expira = Instant.now().plus(DURACAO_SESSAO);

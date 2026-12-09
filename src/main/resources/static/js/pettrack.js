@@ -573,15 +573,43 @@ function irDepoisDoLogin() {
   location.hash = destino && !/entrar|confirmar/.test(destino) ? destino : '#/painel';
 }
 
-/* ---------- Entrar: código por e-mail ---------- */
+/* ---------- Entrar: e-mail e senha (o código por e-mail só confirma o cadastro ou troca a senha) ---------- */
+const problemaSenha = (senha, confirmacao) => !senha || senha.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.'
+  : !/\p{L}/u.test(senha) || !/\d/.test(senha) ? 'Use letras e números na senha.'
+  : confirmacao !== undefined && senha !== confirmacao ? 'As duas senhas não são iguais.' : '';
+
+const campoSenha = (nome, rotulo, auto) => `<label class="campo"><span>${rotulo}</span>
+  <span class="campo-senha"><input name="${nome}" type="password" required maxlength="128" autocomplete="${auto}">
+  <button type="button" class="ver-senha" aria-label="Mostrar senha" title="Mostrar senha">${ico.olho}</button></span></label>`;
+
+function ligarVerSenha(raiz) {
+  $$('.ver-senha', raiz).forEach(b => b.onclick = () => {
+    const campo = b.previousElementSibling;
+    const mostrar = campo.type === 'password';
+    campo.type = mostrar ? 'text' : 'password';
+    b.setAttribute('aria-label', mostrar ? 'Esconder senha' : 'Mostrar senha');
+    b.classList.toggle('ativo', mostrar);
+  });
+}
+
+/** Guarda a sessão recém-aberta. Devolve true se ainda falta completar o perfil (nome ou senha). */
+function guardarSessao(s) {
+  estado.usuario = s.usuario;
+  estado.progresso = null;
+  if (s.usuario.tema) aplicarTema(s.usuario.tema);
+  else api('/api/usuarios/eu', json('PUT', {tema: temaAtual()})).then(u => estado.usuario = u).catch(() => {});
+  return !s.usuario.perfilCompleto || !s.usuario.temSenha;
+}
+
 ROTAS.entrar = async (args, params) => {
-  let modo = params.get('modo') === 'criar' ? 'criar' : 'entrar';
-  let etapa = 'email';
+  let modo = ['criar', 'esqueci'].includes(params.get('modo')) ? params.get('modo') : 'entrar';
+  let etapa = 'form';
   if (logado()) {
     if (params.get('etapa') !== 'perfil') { irDepoisDoLogin(); return; }
     etapa = 'perfil';
   }
   let email = guardado.ler('pt.ultimoEmail', '') || '';
+  let senhaDoCadastro = null; // fica só na memória até o código ser confirmado
   let pedido = null;
   let relogio = null;
   let podeReenviarEm = 0;
@@ -601,16 +629,66 @@ ROTAS.entrar = async (args, params) => {
     relogio = setInterval(atualizar, 1000);
   };
 
-  const enviarCodigo = async dados => {
-    pedido = await api('/api/auth/codigo', json('POST', dados));
+  const proposito = () => modo === 'esqueci' ? 'senha' : modo === 'criar' ? 'cadastro' : null;
+  const pedirCodigo = async dados => {
+    pedido = await api('/api/auth/codigo', json('POST', {...dados, proposito: proposito()}));
     email = pedido.email;
     guardado.gravar('pt.ultimoEmail', email);
     podeReenviarEm = Date.now() + pedido.reenviarEmSegundos * 1000;
   };
 
+  const terminar = s => {
+    if (guardarSessao(s)) { etapa = 'perfil'; desenhar(); return; }
+    aviso(`Bem-vindo${s.novo ? '' : ' de volta'}, ${s.usuario.nome.split(' ')[0]}!`);
+    irDepoisDoLogin();
+  };
+
+  const textos = () => {
+    if (etapa === 'codigo') return ['Confirme que é você', modo === 'esqueci' ? 'Digite o código do e-mail e escolha a senha nova.' : 'Digite o código que chegou no seu e-mail.'];
+    if (etapa === 'perfil') return ['Complete seu perfil', 'Só falta um detalhe para começar.'];
+    if (modo === 'criar') return ['Criar sua conta', 'Acompanhe alertas, pets e correspondências por foto.'];
+    if (modo === 'esqueci') return ['Esqueci minha senha', 'Mandamos um código para o seu e-mail e você cria uma senha nova.'];
+    return ['Entrar na sua conta', 'Use o e-mail e a senha da sua conta.'];
+  };
+
+  const conteudo = () => {
+    const u = estado.usuario;
+    if (etapa === 'perfil') return `
+      <p class="nota ok">E-mail confirmado!${!u?.temSenha ? ' Crie uma senha: daqui pra frente você entra só com e-mail e senha.' : ''}</p>
+      ${!u?.perfilCompleto ? `<label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" placeholder="Como os vizinhos vão te chamar"></label>` : ''}
+      ${!u?.temSenha ? campoSenha('senha', 'Crie uma senha', 'new-password') + campoSenha('confirmar', 'Repita a senha', 'new-password')
+        + '<p class="suave pequeno">Pelo menos 8 caracteres, com letras e números.</p>' : ''}
+      <button class="btn bloco">Continuar</button>`;
+    if (etapa === 'codigo') return `
+      <p class="pequeno">Enviamos um código para <b>${esc(email)}</b>. Ele vale por ${pedido?.minutos || 10} minutos. Confira também a caixa de spam.</p>
+      <label class="campo"><span class="rotulo">Código de 6 dígitos <button type="button" class="link" id="trocar">Trocar e-mail</button></span>
+        <input name="codigo" inputmode="numeric" maxlength="6" required placeholder="••••••" autocomplete="one-time-code" class="codigo-entrada" aria-label="Código de 6 dígitos"></label>
+      ${modo === 'esqueci' ? campoSenha('senha', 'Senha nova', 'new-password') + campoSenha('confirmar', 'Repita a senha nova', 'new-password')
+        + '<p class="suave pequeno">Pelo menos 8 caracteres, com letras e números.</p>' : ''}
+      <button class="btn bloco" id="verificar">${modo === 'esqueci' ? 'Salvar senha e entrar' : 'Confirmar e entrar'}</button>
+      <button type="button" class="btn bloco branco" id="reenviar">Reenviar código</button>
+      ${pedido?.modoTeste ? `<p class="nota demo"><b>Modo de teste:</b> o servidor ainda não tem uma conta de e-mail configurada, então o código aparece no terminal onde o PetTrack está rodando.</p>` : ''}`;
+    const campoEmail = `<label class="campo"><span>E-mail</span><input name="email" type="email" required autocomplete="email" placeholder="voce@email.com" value="${esc(email)}"></label>`;
+    if (modo === 'criar') return `
+      <label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" placeholder="Como os vizinhos vão te chamar"></label>
+      ${campoEmail}
+      ${campoSenha('senha', 'Crie uma senha', 'new-password')}
+      ${campoSenha('confirmar', 'Repita a senha', 'new-password')}
+      <p class="suave pequeno">Pelo menos 8 caracteres, com letras e números. Vamos mandar um código para o seu e-mail só desta vez, para confirmar que ele é seu.</p>
+      <button class="btn bloco" id="enviar">Criar conta</button>`;
+    if (modo === 'esqueci') return `
+      ${campoEmail}
+      <button class="btn bloco" id="enviar">${ico.email} Enviar código por e-mail</button>
+      <button type="button" class="link pequeno" id="voltar-entrar" style="justify-self:center">Voltar para entrar</button>`;
+    return `
+      ${campoEmail}
+      ${campoSenha('senha', 'Senha', 'current-password')}
+      <button type="button" class="link pequeno" id="esqueci" style="justify-self:end;margin-top:-4px">Esqueci minha senha</button>
+      <button class="btn bloco" id="enviar">${ico.cadeado} Entrar</button>`;
+  };
+
   const desenhar = () => {
-    const titulo = etapa === 'codigo' ? 'Confirme que é você' : etapa === 'perfil' ? 'Complete seu perfil' : modo === 'entrar' ? 'Entrar na sua conta' : 'Criar sua conta';
-    const sub = etapa === 'codigo' ? 'Digite o código que chegou no seu e-mail.' : etapa === 'perfil' ? 'Só falta um detalhe para começar.' : 'Acompanhe alertas, pets e correspondências por foto.';
+    const [titulo, sub] = textos();
     $('#raiz').innerHTML = `
     <div class="tela-login"><div class="caixa">
       <div class="topo-login">
@@ -620,30 +698,12 @@ ROTAS.entrar = async (args, params) => {
       </div>
       <div class="cartao form">
         <div class="titulo-tela"><div><h1>${titulo}</h1><p>${sub}</p></div>${etapa === 'codigo' ? `<span class="envelope">${ico.email}</span>` : ''}</div>
-        ${etapa === 'email' ? `<div class="abas" role="tablist">
+        ${etapa === 'form' && modo !== 'esqueci' ? `<div class="abas" role="tablist">
           <button type="button" data-modo="entrar" class="${modo === 'entrar' ? 'ativo' : ''}">Entrar</button>
           <button type="button" data-modo="criar" class="${modo === 'criar' ? 'ativo' : ''}">Criar conta</button>
         </div>` : ''}
         <form id="f-login" class="form" novalidate>
-          ${etapa === 'email' ? `
-            ${modo === 'criar' ? `
-              <label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" placeholder="Como os vizinhos vão te chamar"></label>
-              <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" autocomplete="address-level3" placeholder="Ex.: Vila Mariana"></label>` : ''}
-            <label class="campo"><span>E-mail</span><input name="email" type="email" required autocomplete="email" placeholder="voce@email.com" value="${esc(email)}"></label>
-            <button class="btn bloco" id="enviar">${ico.email} Enviar código por e-mail</button>
-            <p class="suave pequeno">Sem senha: a cada acesso mandamos um código de 6 dígitos para o seu e-mail. É assim que confirmamos que é você.</p>`
-          : etapa === 'codigo' ? `
-            <p class="pequeno">Enviamos um código para <b>${esc(email)}</b>. Ele vale por ${pedido?.minutos || 10} minutos. Confira também a caixa de spam.</p>
-            <label class="campo"><span class="rotulo">Código de 6 dígitos <button type="button" class="link" id="trocar">Trocar e-mail</button></span>
-              <input name="codigo" inputmode="numeric" maxlength="6" required placeholder="••••••" autocomplete="one-time-code" class="codigo-entrada" aria-label="Código de 6 dígitos"></label>
-            <button class="btn bloco" id="verificar">Confirmar e entrar</button>
-            <button type="button" class="btn bloco branco" id="reenviar">Reenviar código</button>
-            ${pedido?.modoTeste ? `<p class="nota demo"><b>Modo de teste:</b> o servidor ainda não tem uma conta de e-mail configurada, então o código aparece no terminal onde o PetTrack está rodando. Para mandar e-mails de verdade, configure o Gmail (veja o README).</p>` : ''}`
-          : `
-            <p class="nota ok">E-mail confirmado! Falta só dizer como quer aparecer para os vizinhos.</p>
-            <label class="campo"><span>Seu nome</span><input name="nome" required maxlength="80" autocomplete="name" value="${esc(estado.usuario?.perfilCompleto ? estado.usuario.nome : '')}"></label>
-            <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" autocomplete="address-level3" value="${esc(estado.usuario?.bairro || '')}" placeholder="Ex.: Vila Mariana"></label>
-            <button class="btn bloco">Continuar</button>`}
+          ${conteudo()}
           <p class="erro" id="erro-login" role="alert"></p>
         </form>
       </div>
@@ -651,16 +711,19 @@ ROTAS.entrar = async (args, params) => {
     </div></div>`;
     $('#botao-tema').onclick = e => { e.stopPropagation(); abrirPaleta(e.currentTarget); };
     $$('.abas button').forEach(b => b.onclick = () => { modo = b.dataset.modo; desenhar(); });
+    ligarVerSenha($('#f-login'));
     const erro = t => { $('#erro-login').textContent = t; };
-    const trocar = $('#trocar');
-    if (trocar) trocar.onclick = () => { etapa = 'email'; desenhar(); };
+    const ir = (novoModo, novaEtapa = 'form') => () => { modo = novoModo; etapa = novaEtapa; desenhar(); };
+    if ($('#esqueci')) $('#esqueci').onclick = ir('esqueci');
+    if ($('#voltar-entrar')) $('#voltar-entrar').onclick = ir('entrar');
+    if ($('#trocar')) $('#trocar').onclick = () => { etapa = 'form'; desenhar(); };
     const reenviar = $('#reenviar');
     if (reenviar) {
       contagem();
       reenviar.onclick = async () => {
         reenviar.disabled = true;
         try {
-          await enviarCodigo({email});
+          await pedirCodigo({email});
           aviso('Mandamos um novo código.');
           contagem();
         } catch (e) { erro(e.message); reenviar.disabled = false; }
@@ -671,8 +734,11 @@ ROTAS.entrar = async (args, params) => {
       campoCodigo.focus();
       campoCodigo.addEventListener('input', () => {
         campoCodigo.value = campoCodigo.value.replace(/\D/g, '').slice(0, 6);
-        if (campoCodigo.value.length === 6) $('#f-login').requestSubmit();
+        if (campoCodigo.value.length === 6 && modo !== 'esqueci') $('#f-login').requestSubmit();
       });
+    } else {
+      const primeiro = $('#f-login input:not([value]), #f-login input[value=""]') || $('#f-login [name=senha]');
+      if (primeiro) primeiro.focus();
     }
     $('#f-login').onsubmit = async e => {
       e.preventDefault();
@@ -680,30 +746,65 @@ ROTAS.entrar = async (args, params) => {
       if (botao.disabled) return;
       erro('');
       const d = Object.fromEntries(new FormData(e.target));
+      const textoBotao = botao.innerHTML;
       botao.disabled = true;
       try {
-        if (etapa === 'email') {
+        const emailOk = () => {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((d.email || '').trim())) throw new Error('Digite um e-mail válido.');
-          if (modo === 'criar' && !d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
+          return d.email.trim();
+        };
+        if (etapa === 'form' && modo === 'entrar') {
+          const em = emailOk();
+          if (!d.senha) throw new Error('Digite sua senha.');
+          botao.textContent = 'Entrando…';
+          const s = await api('/api/auth/entrar', json('POST', {email: em, senha: d.senha}));
+          guardado.gravar('pt.ultimoEmail', em);
+          terminar(s);
+        } else if (etapa === 'form' && modo === 'criar') {
+          if (!d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
+          const em = emailOk();
+          const problema = problemaSenha(d.senha, d.confirmar);
+          if (problema) throw new Error(problema);
+          botao.textContent = 'Enviando código…';
+          await pedirCodigo({email: em, nome: d.nome.trim()});
+          senhaDoCadastro = d.senha;
+          etapa = 'codigo';
+          desenhar();
+        } else if (etapa === 'form') {
+          const em = emailOk();
           botao.textContent = 'Enviando…';
-          await enviarCodigo({email: d.email.trim(), nome: d.nome?.trim() || null, bairro: d.bairro?.trim() || null});
+          await pedirCodigo({email: em});
           etapa = 'codigo';
           desenhar();
         } else if (etapa === 'codigo') {
           if (!/^\d{6}$/.test(d.codigo)) throw new Error('Digite os 6 números do código.');
+          let senha = senhaDoCadastro;
+          if (modo === 'esqueci') {
+            const problema = problemaSenha(d.senha, d.confirmar);
+            if (problema) throw new Error(problema);
+            senha = d.senha;
+          }
           botao.textContent = 'Confirmando…';
-          await concluirLogin(email, d.codigo, () => { etapa = 'perfil'; desenhar(); });
+          const s = await api('/api/auth/verificar', json('POST', {email, codigo: d.codigo, senha}));
+          senhaDoCadastro = null;
+          if (modo === 'esqueci') aviso('Senha nova salva.');
+          terminar(s);
         } else {
-          if (!d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
-          estado.usuario = await api('/api/usuarios/eu', json('PUT', {nome: d.nome.trim(), bairro: d.bairro?.trim() || ''}));
+          if ('nome' in d && !d.nome?.trim()) throw new Error('Diga como quer ser chamado.');
+          if ('senha' in d) {
+            const problema = problemaSenha(d.senha, d.confirmar);
+            if (problema) throw new Error(problema);
+          }
+          if ('nome' in d) estado.usuario = await api('/api/usuarios/eu', json('PUT', {nome: d.nome.trim()}));
+          if ('senha' in d) estado.usuario = await api('/api/usuarios/eu/senha', json('PUT', {novaSenha: d.senha}));
+          aviso(`Tudo pronto, ${estado.usuario.nome.split(' ')[0]}!`);
           irDepoisDoLogin();
         }
       } catch (err) {
         erro(err.message);
         botao.disabled = false;
-        if (etapa === 'codigo' && campoCodigo) { campoCodigo.value = ''; campoCodigo.focus(); }
-        if (etapa === 'email') botao.innerHTML = `${ico.email} Enviar código por e-mail`;
-        else if (etapa === 'codigo') botao.textContent = 'Confirmar e entrar';
+        botao.innerHTML = textoBotao;
+        if (etapa === 'codigo' && campoCodigo && /código/i.test(err.message)) { campoCodigo.value = ''; campoCodigo.focus(); }
       }
     };
     api('/api/estatisticas').then(e => {
@@ -713,25 +814,17 @@ ROTAS.entrar = async (args, params) => {
   desenhar();
 };
 
-async function concluirLogin(email, codigo, pedirPerfil) {
-  const s = await api('/api/auth/verificar', json('POST', {email, codigo}));
-  estado.usuario = s.usuario;
-  estado.progresso = null;
-  if (s.usuario.tema) aplicarTema(s.usuario.tema);
-  else api('/api/usuarios/eu', json('PUT', {tema: temaAtual()})).then(u => estado.usuario = u).catch(() => {});
-  if (!s.usuario.perfilCompleto && pedirPerfil) { pedirPerfil(); return; }
-  aviso(`Bem-vindo${s.novo ? '' : ' de volta'}, ${s.usuario.nome.split(' ')[0]}!`);
-  irDepoisDoLogin();
-}
-
 /* link "Confirmar que sou eu" do e-mail */
 ROTAS.confirmar = async (args, params) => {
   $('#raiz').innerHTML = `<div class="tela-login"><div class="caixa"><div class="cartao form" style="text-align:center;justify-items:center">
     <span class="envelope">${ico.email}</span><h1 style="font-size:20px">Confirmando seu e-mail…</h1><p class="erro" id="erro-confirmar"></p></div></div></div>`;
   try {
-    await concluirLogin(params.get('email') || '', params.get('codigo') || '', () => { location.hash = '#/entrar?etapa=perfil'; });
+    const s = await api('/api/auth/verificar', json('POST', {email: params.get('email') || '', codigo: params.get('codigo') || ''}));
+    if (guardarSessao(s)) { location.hash = '#/entrar?etapa=perfil'; return; }
+    aviso(`Bem-vindo${s.novo ? '' : ' de volta'}, ${s.usuario.nome.split(' ')[0]}!`);
+    irDepoisDoLogin();
   } catch (e) {
-    preencher('#erro-confirmar', `${esc(e.message)}<br><a class="btn mini" href="#/entrar" style="margin-top:12px">Pedir um novo código</a>`);
+    preencher('#erro-confirmar', `${esc(e.message)}<br><a class="btn mini" href="#/entrar" style="margin-top:12px">Voltar para entrar</a>`);
   }
 };
 
@@ -1508,6 +1601,14 @@ ROTAS.painel = async (args, params, ainda) => {
         <div class="duas-colunas"><label class="campo"><span>Nome</span><input name="nome" maxlength="80" value="${esc(u.nome)}" required></label>
         <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" value="${esc(u.bairro || '')}" placeholder="Usado no ranking"></label></div>
         <button class="btn mini branco">Salvar dados</button></form>
+      <details class="cartao" id="cartao-senha"><summary><b>${u.temSenha ? 'Trocar senha' : 'Criar senha'}</b><span class="suave pequeno">${u.temSenha ? 'Você entra com e-mail e senha' : 'Sua conta ainda não tem senha'}</span></summary>
+        <form class="form" id="f-senha" novalidate style="margin-top:12px">
+          ${u.temSenha ? campoSenha('atual', 'Senha atual', 'current-password') : ''}
+          ${campoSenha('senha', 'Senha nova', 'new-password')}
+          ${campoSenha('confirmar', 'Repita a senha nova', 'new-password')}
+          <p class="suave pequeno">Pelo menos 8 caracteres, com letras e números.</p>
+          <button class="btn mini branco">Salvar senha</button>
+          <p class="erro" id="erro-senha" role="alert"></p></form></details>
       <button class="btn branco" id="sair">${ico.sair} Sair da conta</button>
     </div>`;
   ligarTemas(tela);
@@ -1517,6 +1618,21 @@ ROTAS.painel = async (args, params, ainda) => {
     estado.progresso = null;
     aviso('Você saiu da conta.');
     location.hash = '#/inicio';
+  };
+  ligarVerSenha($('#f-senha'));
+  if (!u.temSenha) $('#cartao-senha').open = true;
+  $('#f-senha').onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.target));
+    const erroSenha = t => { $('#erro-senha').textContent = t; };
+    erroSenha('');
+    const problema = problemaSenha(d.senha, d.confirmar);
+    if (problema) { erroSenha(problema); return; }
+    try {
+      estado.usuario = await api('/api/usuarios/eu/senha', json('PUT', {senhaAtual: d.atual || null, novaSenha: d.senha}));
+      aviso('Senha salva.');
+      rotear();
+    } catch (err) { erroSenha(err.message); }
   };
   const arquivoAvatar = $('#arquivo-avatar');
   arquivoAvatar.closest('label').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); arquivoAvatar.click(); } };
