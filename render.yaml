@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: pettrack
+    runtime: docker
+    plan: free
+    region: virginia
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: PETTRACK_CHAVE_DADOS
+        generateValue: true
+      - key: PETTRACK_EMAIL_SCRIPT_URL
+        sync: false
+      - key: PETTRACK_EMAIL_SEGREDO
+        sync: false

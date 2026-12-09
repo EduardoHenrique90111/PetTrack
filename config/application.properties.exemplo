@@ -1,0 +1,15 @@
+# Copie este arquivo para config/application.properties (ele não vai para o Git)
+# e preencha com a sua conta do Gmail. Passo a passo no README, seção "E-mail de confirmação".
+
+# Seu endereço do Gmail que vai enviar os códigos
+spring.mail.username=seu.email@gmail.com
+
+# Senha de app de 16 letras criada em https://myaccount.google.com/apppasswords
+# (não é a senha normal da sua conta Google). Cole as 16 letras sem espaços.
+spring.mail.password=abcdefghijklmnop
+
+# Quem pode abrir a tela de Moderação (separe por vírgula). Vazio: a primeira conta criada vira moderadora.
+pettrack.moderadores=
+
+# Endereço usado no link "Confirmar que sou eu" do e-mail
+pettrack.url-publica=http://localhost:8080

@@ -7,12 +7,7 @@ import br.com.faro.imagem.Embedder;
 import java.time.Duration;
 import java.util.*;
 
-/**
- * Ranqueia candidatos: filtros duros (tipo oposto, espécie, raio, janela de tempo) e depois uma
- * nota ponderada de aparência, cor, atributos, distância e tempo. Não acessa banco nem rede.
- */
 public class MotorMatch {
-
     private static final Set<String> PADROES_MULTICOR = Set.of("bicolor", "tricolor", "malhado");
 
     private final ConfigMatch cfg;
@@ -32,24 +27,29 @@ public class MotorMatch {
             PerfilRelato perdido = consulta.tipo() == TipoRelato.PERDIDO ? consulta : c;
             PerfilRelato encontrado = consulta.tipo() == TipoRelato.PERDIDO ? c : consulta;
 
-            // Encontrado precisa ser depois do sumiço (1 dia de folga para erro de data).
             if (encontrado.vistoEm().isBefore(perdido.vistoEm().minus(Duration.ofDays(1)))) continue;
             if (encontrado.vistoEm().isAfter(perdido.vistoEm().plus(Duration.ofDays(cfg.janelaDias())))) continue;
 
-            // O raio que vale é o do caso de perda (o tutor escolhe).
             double raio = perdido.raioKm() > 0 ? perdido.raioKm() : cfg.raioPadraoKm();
             double d = Geo.haversineKm(consulta.latitude(), consulta.longitude(), c.latitude(), c.longitude());
             if (d > raio) continue;
 
-            double cos = Embedder.cosseno(consulta.embedding(), c.embedding());
-            double visual = limitar((cos - pisoVisual) / (1 - pisoVisual));
             double cor = CaracteristicasPelagem.similaridadeCor(consulta.assinaturaCor(), c.assinaturaCor());
             double atributos = notaAtributos(consulta, c);
             double proximidade = Geo.notaProximidade(d, raio);
             double tempo = notaTempo(perdido, encontrado);
-
-            double score = cfg.pesoVisual() * visual + cfg.pesoCor() * cor + cfg.pesoAtributos() * atributos
+            double outras = cfg.pesoCor() * cor + cfg.pesoAtributos() * atributos
                     + cfg.pesoProximidade() * proximidade + cfg.pesoTempo() * tempo;
+
+            double visual, score;
+            if (consulta.aparenciaComparavelCom(c)) {
+                double cos = Embedder.cosseno(consulta.embedding(), c.embedding());
+                visual = limitar((cos - pisoVisual) / (1 - pisoVisual));
+                score = cfg.pesoVisual() * visual + outras;
+            } else {
+                visual = 0;
+                score = outras / (1 - cfg.pesoVisual());
+            }
             if (score < cfg.limiarLista()) continue;
 
             out.add(new ResultadoMatch(c, arred(score), arred(d), arred(visual), arred(cor), arred(atributos),
@@ -63,7 +63,7 @@ public class MotorMatch {
         List<Double> partes = new ArrayList<>();
         if (a.porte() != null && b.porte() != null) {
             int gap = Math.abs(a.porte().ordinal() - b.porte().ordinal());
-            partes.add(gap == 0 ? 1.0 : gap == 1 ? 0.4 : 0.0);   // porte é estimado a olho
+            partes.add(gap == 0 ? 1.0 : gap == 1 ? 0.4 : 0.0);
         }
         if (a.padrao() != null && b.padrao() != null) {
             if (a.padrao().equals(b.padrao())) partes.add(1.0);

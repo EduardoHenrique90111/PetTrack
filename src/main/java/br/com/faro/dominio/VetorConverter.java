@@ -6,13 +6,8 @@ import jakarta.persistence.Converter;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 
-/**
- * Guarda vetores (embedding, assinatura de cor) como texto separado por vírgulas.
- * Em produção com Postgres, o embedding deve ir para uma coluna pgvector.
- */
 @Converter
 public class VetorConverter implements AttributeConverter<double[], String> {
-
     @Override
     public String convertToDatabaseColumn(double[] v) {
         if (v == null) return null;

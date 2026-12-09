@@ -1,0 +1,11 @@
+{
+  "name": "PetTrack",
+  "short_name": "PetTrack",
+  "description": "Reencontro de cães e gatos perdidos por foto e localização.",
+  "lang": "pt-BR",
+  "start_url": "/#/inicio",
+  "display": "standalone",
+  "background_color": "#f3f5f4",
+  "theme_color": "#0b5d3b",
+  "icons": [{"src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+}

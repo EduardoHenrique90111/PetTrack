@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PetTrack</string>
+    <string name="titulo_home">Todo pet perdido tem alguém procurando, e alguém que viu.</string>
+    <string name="subtitulo_home">Envie uma foto e o local; a gente cruza as características e avisa quem precisa saber.</string>
+    <string name="perdi_meu_pet">Perdi meu pet</string>
+    <string name="encontrei_um_animal">Encontrei um animal</string>
+    <string name="meus_avisos">Meus avisos</string>
+    <string name="servidor">Endereço do servidor</string>
+    <string name="seu_contato">Seu contato (e-mail ou telefone)</string>
+    <string name="seu_email">Seu e-mail</string>
+    <string name="codigo">Código de 6 dígitos</string>
+    <string name="enviar_codigo">Enviar código por e-mail</string>
+    <string name="confirmar_codigo">Confirmar código</string>
+    <string name="sair">Sair da conta</string>
+    <string name="conectado_como">Conectado como %1$s</string>
+    <string name="codigo_enviado">Enviamos um código para %1$s</string>
+    <string name="login_explicacao">Sem senha: mandamos um código de 6 dígitos para o seu e-mail para confirmar que é você.</string>
+    <string name="entre_primeiro">Entre com o seu e-mail antes de continuar.</string>
+    <string name="tirar_foto">Tirar foto</string>
+    <string name="galeria">Escolher da galeria</string>
+    <string name="usar_localizacao">Usar minha localização</string>
+    <string name="endereco">Endereço: rua e número, bairro ou CEP</string>
+    <string name="buscar_endereco">Buscar endereço</string>
+    <string name="nome_pet">Nome do pet</string>
+    <string name="raio_km">Raio de busca (km)</string>
+    <string name="detalhes">Detalhes: coleira, cicatriz, comportamento</string>
+    <string name="enviar">Enviar</string>
+    <string name="e_o_meu">É o meu pet</string>
+    <string name="talvez">Talvez</string>
+    <string name="nao_e">Não é</string>
+    <string name="ver_no_mapa">Ver no mapa</string>
+    <string name="canal_avisos">Avisos de animais parecidos</string>
+</resources>

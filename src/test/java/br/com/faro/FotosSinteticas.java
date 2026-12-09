@@ -6,9 +6,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-/** Fotos sintéticas para testes: um "animal" elíptico sobre um fundo liso. */
 public final class FotosSinteticas {
-
     private FotosSinteticas() {}
 
     public static BufferedImage animal(Color fundo, Color corpo, Color mancha, int largura, int altura) {
@@ -21,7 +19,7 @@ public final class FotosSinteticas {
         int cx = largura / 2, cy = altura / 2, rx = (int) (s * 0.32), ry = (int) (s * 0.24);
         g.setColor(corpo);
         g.fillOval(cx - rx, cy - ry, 2 * rx, 2 * ry);
-        if (mancha != null) {   // metade direita de outra cor: bicolor
+        if (mancha != null) {
             g.setClip(cx, 0, largura, altura);
             g.setColor(mancha);
             g.fillOval(cx - rx, cy - ry, 2 * rx, 2 * ry);

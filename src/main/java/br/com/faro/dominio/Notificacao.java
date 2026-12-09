@@ -1,22 +1,24 @@
 package br.com.faro.dominio;
 
+import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** Aviso enviado a um contato. No MVP fica registrado aqui; o envio por push/e-mail é um adaptador. */
 @Entity
-@Table(name = "notificacao", indexes = @Index(name = "idx_notif_contato", columnList = "contato"))
+@Table(name = "notificacao", indexes = @Index(name = "idx_notif_contato_hash", columnList = "contato_hash"))
 public class Notificacao {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Convert(converter = EmailCifrado.class)
+    @Column(nullable = false, length = 512)
     private String contato;
 
-    /** Relato ao qual o aviso se refere (usado no limite de avisos por caso). */
+    @Column(name = "contato_hash", nullable = false, length = 64)
+    private String contatoHash;
+
     private Long relatoId;
 
     private Long matchId;
@@ -32,6 +34,10 @@ public class Notificacao {
 
     private boolean lida;
 
+    private Long usuarioId;
+
+    private Long conversaId;
+
     public Notificacao() {}
 
     public Notificacao(String contato, Long relatoId, Long matchId, String mensagem, String canal) {
@@ -40,6 +46,12 @@ public class Notificacao {
         this.matchId = matchId;
         this.mensagem = mensagem;
         this.canal = canal;
+    }
+
+    @PrePersist
+    @PreUpdate
+    void atualizarIndiceContato() {
+        contatoHash = CifraEmail.atual().indice(contato);
     }
 
     public Long getId() { return id; }
@@ -51,4 +63,8 @@ public class Notificacao {
     public Instant getEnviadaEm() { return enviadaEm; }
     public boolean isLida() { return lida; }
     public void setLida(boolean lida) { this.lida = lida; }
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
+    public Long getConversaId() { return conversaId; }
+    public void setConversaId(Long conversaId) { this.conversaId = conversaId; }
 }

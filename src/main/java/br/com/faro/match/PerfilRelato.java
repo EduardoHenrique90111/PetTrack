@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
-/** O que o motor de match precisa saber de um relato, sem depender do banco. */
 public record PerfilRelato(
         Long id,
         TipoRelato tipo,
@@ -22,13 +21,18 @@ public record PerfilRelato(
         List<String> coresPrincipais,
         String padrao,
         double[] assinaturaCor,
-        double[] embedding) {
+        double[] embedding,
+        String modeloEmbedding) {
+    public boolean aparenciaComparavelCom(PerfilRelato outro) {
+        return embedding != null && outro.embedding != null && embedding.length == outro.embedding.length
+                && java.util.Objects.equals(modeloEmbedding, outro.modeloEmbedding);
+    }
 
     public static PerfilRelato de(Relato r) {
         List<String> cores = r.getCoresPrincipais() == null || r.getCoresPrincipais().isBlank()
                 ? List.of() : Arrays.asList(r.getCoresPrincipais().split(","));
         return new PerfilRelato(r.getId(), r.getTipo(), r.getEspecie(), r.getPorte(), r.getLatitude(),
                 r.getLongitude(), r.getRaioKm(), r.getVistoEm(), cores, r.getPadrao(),
-                r.getAssinaturaCor(), r.getEmbedding());
+                r.getAssinaturaCor(), r.getEmbedding(), r.getModeloEmbedding());
     }
 }

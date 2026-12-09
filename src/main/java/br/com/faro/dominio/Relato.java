@@ -1,16 +1,16 @@
 package br.com.faro.dominio;
 
+import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** Um relato é um pet perdido (cadastrado pelo tutor) ou um animal encontrado/avistado. */
 @Entity
 @Table(name = "relato", indexes = {
-        @Index(name = "idx_relato_busca", columnList = "tipo,status,latitude,longitude")
+        @Index(name = "idx_relato_busca", columnList = "tipo,status,latitude,longitude"),
+        @Index(name = "idx_relato_contato_hash", columnList = "contato_hash")
 })
 public class Relato {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -33,15 +33,17 @@ public class Relato {
     @Column(nullable = false)
     private StatusRelato status = StatusRelato.ATIVO;
 
-    /** Nome do pet (só para PERDIDO). */
     private String nomePet;
 
     @Column(length = 1000)
     private String descricao;
 
-    /** Contato de quem criou o relato. Nunca é exposto na API pública. */
-    @Column(nullable = false)
+    @Convert(converter = EmailCifrado.class)
+    @Column(nullable = false, length = 512)
     private String contato;
+
+    @Column(name = "contato_hash", nullable = false, length = 64)
+    private String contatoHash;
 
     @Column(nullable = false)
     private double latitude;
@@ -52,7 +54,6 @@ public class Relato {
     @Column(nullable = false)
     private double raioKm = 10.0;
 
-    /** Quando o animal foi visto pela última vez (PERDIDO) ou avistado (ENCONTRADO). */
     @Column(nullable = false)
     private Instant vistoEm;
 
@@ -61,9 +62,8 @@ public class Relato {
 
     private String caminhoFoto;
 
-    // Características extraídas da foto
-    private String coresPrincipais;   // ex.: "caramelo,branco"
-    private String padrao;            // sólido, bicolor, tricolor, malhado
+    private String coresPrincipais;
+    private String padrao;
 
     @Convert(converter = VetorConverter.class)
     @Column(length = 2000)
@@ -72,6 +72,21 @@ public class Relato {
     @Convert(converter = VetorConverter.class)
     @Column(length = 8000)
     private double[] embedding;
+
+    @Column(length = 100)
+    private String modeloEmbedding;
+
+    private Long usuarioId;
+
+    private Long animalId;
+
+    public boolean pertenceA(Usuario u) {
+        return u != null && usuarioId != null && usuarioId.equals(u.getId());
+    }
+
+    public boolean ehAvistamento() {
+        return tipo == TipoRelato.ENCONTRADO && situacao == Situacao.VI_PASSANDO;
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -89,6 +104,12 @@ public class Relato {
     public void setNomePet(String nomePet) { this.nomePet = nomePet; }
     public String getDescricao() { return descricao; }
     public void setDescricao(String descricao) { this.descricao = descricao; }
+    @PrePersist
+    @PreUpdate
+    void atualizarIndiceContato() {
+        contatoHash = CifraEmail.atual().indice(contato);
+    }
+
     public String getContato() { return contato; }
     public void setContato(String contato) { this.contato = contato; }
     public double getLatitude() { return latitude; }
@@ -111,4 +132,12 @@ public class Relato {
     public void setAssinaturaCor(double[] assinaturaCor) { this.assinaturaCor = assinaturaCor; }
     public double[] getEmbedding() { return embedding; }
     public void setEmbedding(double[] embedding) { this.embedding = embedding; }
+
+    public String getModeloEmbedding() { return modeloEmbedding; }
+
+    public void setModeloEmbedding(String modeloEmbedding) { this.modeloEmbedding = modeloEmbedding; }
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
+    public Long getAnimalId() { return animalId; }
+    public void setAnimalId(Long animalId) { this.animalId = animalId; }
 }
