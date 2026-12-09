@@ -58,6 +58,35 @@ class ContaEPermissoesTest {
     }
 
     @Test
+    void fotoDePerfilQuadradaSoParaQuemEstaLogado() throws Exception {
+        String quem = auth("avatar@exemplo.com");
+        String corpo = mvc.perform(multipart("/api/usuarios/eu/foto")
+                        .file(new MockMultipartFile("foto", "eu.png", "image/png", png(animal(GRAMA, PRETO, BRANCO, 640, 480))))
+                        .header(AUTH, quem))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fotoUrl").value(startsWith("/api/usuarios/")))
+                .andReturn().getResponse().getContentAsString();
+        String url = json.readTree(corpo).get("fotoUrl").asText();
+
+        byte[] foto = mvc.perform(get(url).header(AUTH, quem)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        var img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(foto));
+        assertThat(img.getWidth()).isEqualTo(320);
+        assertThat(img.getHeight()).isEqualTo(320);
+
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/usuarios/eu/foto")
+                        .file(new MockMultipartFile("foto", "x.txt", "text/plain", "não é foto".getBytes()))
+                        .header(AUTH, quem))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(delete("/api/usuarios/eu/foto").header(AUTH, quem))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fotoUrl").doesNotExist());
+        mvc.perform(get(url).header(AUTH, quem)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void emailsFicamCifradosNoBanco() throws Exception {
         String email = "cifra.teste@exemplo.com";
         relato(email, "PERDIDO", png(animal(GRAMA, PRETO, BRANCO, 320, 240)), -23.55, -46.63, null);

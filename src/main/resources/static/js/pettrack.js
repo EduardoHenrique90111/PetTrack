@@ -9,6 +9,8 @@ const num = n => Number(n || 0).toLocaleString('pt-BR');
 const km = n => Number(n).toLocaleString('pt-BR', {maximumFractionDigits: 1});
 const idPublico = id => '#PT-' + String(id).padStart(4, '0');
 const iniciais = nome => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+/** Conteúdo do círculo de avatar: a foto de perfil, se houver, ou as iniciais. */
+const rostoDe = (nome, fotoUrl) => fotoUrl ? `<img src="${esc(fotoUrl)}" alt="" loading="lazy">` : esc(iniciais(nome));
 const pausa = ms => new Promise(ok => setTimeout(ok, ms));
 const preencher = (sel, conteudo) => { const el = $(sel); if (el) el.innerHTML = conteudo; return el; };
 const escrever = (sel, texto) => { const el = $(sel); if (el) el.textContent = texto; return el; };
@@ -493,7 +495,7 @@ const NAV = [
 
 function moldura({secao, titulo = 'PetTrack', subtitulo = '', acao = '', logo = ico.pata, largo = false}) {
   const u = estado.usuario;
-  const avatar = u ? `<a class="avatar" href="#/painel" title="${esc(u.nome)}">${esc(iniciais(u.nome))}</a>`
+  const avatar = u ? `<a class="avatar" href="#/painel" title="${esc(u.nome)}">${rostoDe(u.nome, u.fotoUrl)}</a>`
     : `<a class="btn pilula" href="#/entrar">Entrar</a>`;
   const itens = NAV.filter(n => !n.moderacao || u?.moderador);
   $('#raiz').innerHTML = `
@@ -504,7 +506,7 @@ function moldura({secao, titulo = 'PetTrack', subtitulo = '', acao = '', logo = 
           ${n.ico}<span class="rot-longo">${n.longo}</span><span class="rot-curto">${n.curto}</span>
           ${n.contador ? `<span class="contador oculto" data-contador="${n.contador}"></span>` : ''}</a>`).join('')}
         <div class="rodape-lateral">${u ? `<a class="cartao-usuario" href="#/conquistas" style="text-decoration:none">
-            <span class="avatar">${esc(iniciais(u.nome))}</span><div><b>${esc(u.nome)}</b><small id="nivel-lateral">${esc(u.bairro || 'Sua conta')}</small></div></a>`
+            <span class="avatar">${rostoDe(u.nome, u.fotoUrl)}</span><div><b>${esc(u.nome)}</b><small id="nivel-lateral">${esc(u.bairro || 'Sua conta')}</small></div></a>`
           : 'Cães e gatos · gratuito para sempre na função principal.'}</div>
       </nav>
       <header class="topo">
@@ -1499,6 +1501,10 @@ ROTAS.painel = async (args, params, ainda) => {
         <span class="logo">${ico.trofeu}</span><div style="flex:1"><b>Níveis e conquistas</b><p class="suave pequeno" id="resumo-xp">Carregando…</p></div><span class="suave">›</span></a>
       <section class="cartao"><div class="cab"><h2>Aparência</h2><span class="suave pequeno">10 opções de cores</span></div>${botoesTema('grandes')}</section>
       <form class="cartao form" id="f-perfil"><div class="cab" style="margin:0"><h2>Meus dados</h2><span class="suave pequeno">${esc(u.email)}</span></div>
+        <div class="foto-perfil"><span class="avatar grande">${rostoDe(u.nome, u.fotoUrl)}</span>
+          <div class="acoes-foto"><label class="btn mini branco" tabindex="0">${u.fotoUrl ? 'Trocar foto' : 'Adicionar foto'}<input type="file" id="arquivo-avatar" accept="image/jpeg,image/png" hidden></label>
+            ${u.fotoUrl ? '<button type="button" class="link pequeno" id="remover-avatar">Remover foto</button>' : ''}
+            <small class="suave pequeno">JPG ou PNG. Aparece no ranking e nas conversas.</small></div></div>
         <div class="duas-colunas"><label class="campo"><span>Nome</span><input name="nome" maxlength="80" value="${esc(u.nome)}" required></label>
         <label class="campo"><span>Bairro</span><input name="bairro" maxlength="80" value="${esc(u.bairro || '')}" placeholder="Usado no ranking"></label></div>
         <button class="btn mini branco">Salvar dados</button></form>
@@ -1511,6 +1517,28 @@ ROTAS.painel = async (args, params, ainda) => {
     estado.progresso = null;
     aviso('Você saiu da conta.');
     location.hash = '#/inicio';
+  };
+  const arquivoAvatar = $('#arquivo-avatar');
+  arquivoAvatar.closest('label').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); arquivoAvatar.click(); } };
+  arquivoAvatar.onchange = async () => {
+    const arquivo = arquivoAvatar.files[0];
+    if (!arquivo) return;
+    const fd = new FormData();
+    fd.append('foto', arquivo);
+    aviso('Enviando foto…');
+    try {
+      estado.usuario = await api('/api/usuarios/eu/foto', {method: 'POST', body: fd});
+      aviso('Foto de perfil atualizada.');
+      rotear();
+    } catch (err) { aviso(err.message); arquivoAvatar.value = ''; }
+  };
+  const removerAvatar = $('#remover-avatar');
+  if (removerAvatar) removerAvatar.onclick = async () => {
+    try {
+      estado.usuario = await api('/api/usuarios/eu/foto', {method: 'DELETE'});
+      aviso('Foto removida.');
+      rotear();
+    } catch (err) { aviso(err.message); }
   };
   $('#f-perfil').onsubmit = async e => {
     e.preventDefault();
@@ -1574,7 +1602,7 @@ ROTAS.painel = async (args, params, ainda) => {
 function itemConversa(c) {
   return `<a class="conversa-item" href="#/conversas/${c.id}">
     ${c.fotoUrl ? `<img src="${c.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
-    <div style="min-width:0"><b>${esc(c.outroNome)}</b> <span class="suave pequeno">· ${c.souTutor ? 'encontrou um animal parecido com ' + esc(c.petNome) : 'tutor de ' + esc(c.petNome)}</span>
+    <div style="min-width:0"><span class="avatar mini">${rostoDe(c.outroNome, c.outroFotoUrl)}</span><b>${esc(c.outroNome)}</b> <span class="suave pequeno">· ${c.souTutor ? 'encontrou um animal parecido com ' + esc(c.petNome) : 'tutor de ' + esc(c.petNome)}</span>
       <p>${esc(c.ultimaMensagem || 'Conversa aberta. Diga olá!')}</p></div>
     <div style="display:grid;gap:4px;justify-items:end"><span class="suave pequeno">${haQuanto(c.ultimaEm)}</span>${c.naoLidas ? `<span class="contador">${c.naoLidas}</span>` : ''}</div>
   </a>`;
@@ -1598,7 +1626,7 @@ ROTAS.conversas = async (args, params, ainda) => {
   tela.innerHTML = `
     <section class="cartao chat c8">
       <div class="chat-topo">${c.fotoUrl ? `<img src="${c.fotoUrl}" alt="">` : `<span class="avatar">${esc(iniciais(c.outroNome))}</span>`}
-        <div style="flex:1;min-width:0"><b>${esc(c.outroNome)}</b><p class="suave pequeno">${c.souTutor ? 'Encontrou um animal parecido com ' + esc(c.petNome) : 'Tutor de ' + esc(c.petNome)}</p></div>
+        <div style="flex:1;min-width:0"><span class="avatar mini">${rostoDe(c.outroNome, c.outroFotoUrl)}</span><b>${esc(c.outroNome)}</b><p class="suave pequeno">${c.souTutor ? 'Encontrou um animal parecido com ' + esc(c.petNome) : 'Tutor de ' + esc(c.petNome)}</p></div>
         <a class="btn mini branco" href="#/conversas">${ico.seta}</a></div>
       <div class="mensagens" id="mensagens" aria-live="polite"></div>
       <form class="chat-envio" id="f-mensagem"><textarea name="texto" maxlength="1000" placeholder="Escreva uma mensagem…" aria-label="Mensagem" required></textarea>
@@ -1664,7 +1692,7 @@ ROTAS.conquistas = async (args, params, ainda) => {
     <div class="titulo-tela c12"><div><h1>Níveis, experiência e conquistas</h1><p>Ganhe XP ajudando a identificar animais, registrar avistamentos e reunir tutores aos seus pets.</p></div></div>
     <section class="cartao c12" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:center">
       <div>
-        <div class="nivel"><span class="avatar">${esc(iniciais(u.nome))}</span>
+        <div class="nivel"><span class="avatar">${rostoDe(u.nome, u.fotoUrl)}</span>
           <div><span class="selo solido mono">NÍVEL ${n.nivel}</span><h2>${esc(n.titulo)}</h2><p class="suave pequeno">${esc(u.nome)} · Próximo título: ${esc(n.proximoTitulo)} (Nível ${n.nivel + 1})</p></div></div>
         <div class="cab" style="margin:14px 0 0"><span class="pequeno">Experiência atual</span><span class="mono pequeno suave">${num(n.xp)} / ${num(n.proximoNivel)} XP (${pct}%)</span></div>
         <div class="barra"><i style="width:${pct}%"></i></div>
@@ -1677,7 +1705,7 @@ ROTAS.conquistas = async (args, params, ainda) => {
         <div class="missao"><span class="icone-missao">${m.icone}</span><div><b>${m.titulo}</b><span class="suave pequeno">${m.desc}</span></div>
           <div style="display:grid;gap:4px;justify-items:end"><span class="mono pequeno suave">+${m.xp} XP</span><a class="btn mini" href="${m.link}">${m.botao}</a></div></div>`).join('')}</div></section>
     <section class="cartao c5"><div class="cab"><h2>Ranking ${ranking.escopo === 'Geral' ? 'geral' : 'de ' + esc(ranking.escopo)}</h2><span class="suave pequeno">${esc(ranking.periodo)}</span></div>
-      <div class="ranking">${ranking.itens.map(v => `<div class="${v.eu ? 'eu' : ''}"><span class="pos">${v.posicao}º</span>
+      <div class="ranking">${ranking.itens.map(v => `<div class="${v.eu ? 'eu' : ''}"><span class="pos">${v.posicao}º</span><span class="avatar mini">${rostoDe(v.nome, v.fotoUrl)}</span>
         <span style="flex:1">${esc(v.nome)}${v.eu ? ' (você)' : ''}<small>Nível ${v.nivel} · ${esc(v.titulo)}</small></span><span class="mono">${num(v.xp)} XP</span></div>`).join('')}</div>
       ${u.bairro ? '' : `<p class="nota" style="margin-top:10px">Informe seu bairro no <a href="#/painel">painel</a> para ver o ranking da sua vizinhança.</p>`}
       <p class="suave pequeno" style="margin-top:10px">Pontos nunca liberam nem bloqueiam a busca pelo seu pet.</p></section>

@@ -55,6 +55,20 @@ public class ArmazenamentoFotos {
         return new FotoSalva(nome, foto.imagem());
     }
 
+    /** Foto de perfil: sem metadados, recortada em quadrado e reduzida para lado x lado. */
+    public String salvarAvatar(byte[] bytes, int lado) throws IOException {
+        NormalizadorFoto.FotoNormalizada foto = normalizador.normalizar(bytes);
+        byte[] jpeg = NormalizadorFoto.jpegSemMetadados(NormalizadorFoto.quadrado(foto.imagem(), lado));
+        String nome = "perfil-" + UUID.randomUUID() + ".jpg";
+        if (jdbc != null) {
+            jdbc.update("INSERT INTO foto (nome, dados, criada_em) VALUES (?, ?, ?)",
+                    nome, jpeg, Timestamp.from(Instant.now()));
+        } else {
+            Files.write(pasta.resolve(nome), jpeg);
+        }
+        return nome;
+    }
+
     public byte[] ler(String nome) throws IOException {
         if (jdbc != null) {
             List<byte[]> doBanco = jdbc.query("SELECT dados FROM foto WHERE nome = ?",

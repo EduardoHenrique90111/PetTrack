@@ -16,7 +16,8 @@ public class ConversaService {
     static final int MAX_TEXTO = 1000;
 
     public record Resumo(Long id, Long matchId, boolean souTutor, String outroNome, String petNome, String fotoUrl,
-                         StatusMatch statusMatch, String ultimaMensagem, Instant ultimaEm, long naoLidas) {}
+                         StatusMatch statusMatch, String ultimaMensagem, Instant ultimaEm, long naoLidas,
+                         String outroFotoUrl) {}
 
     public record Item(Long id, boolean minha, String texto, Instant enviadaEm) {}
 
@@ -96,7 +97,8 @@ public class ConversaService {
 
     private Resumo resumo(Conversa c, Long usuarioId) {
         Match m = matches.findById(c.getMatchId()).orElse(null);
-        String outro = usuarios.findById(c.outro(usuarioId)).map(Usuario::nomePublico).orElse("Vizinho");
+        Optional<Usuario> outroUsuario = usuarios.findById(c.outro(usuarioId));
+        String outro = outroUsuario.map(Usuario::nomePublico).orElse("Vizinho");
         String pet = m != null && m.getPerdido().getNomePet() != null ? m.getPerdido().getNomePet() : "pet";
         String foto = m != null ? "/api/relatos/" + m.getEncontrado().getId() + "/foto" : null;
         Optional<Mensagem> ultima = mensagens.findFirstByConversaIdOrderByEnviadaEmDesc(c.getId());
@@ -104,7 +106,8 @@ public class ConversaService {
                 m == null ? null : m.getStatus(),
                 ultima.map(Mensagem::getTexto).orElse(null),
                 ultima.map(Mensagem::getEnviadaEm).orElse(c.getCriadaEm()),
-                mensagens.countByConversaIdAndAutorIdNotAndLidaFalse(c.getId(), usuarioId));
+                mensagens.countByConversaIdAndAutorIdNotAndLidaFalse(c.getId(), usuarioId),
+                outroUsuario.map(Usuario::fotoUrl).orElse(null));
     }
 
     private static Item item(Mensagem m, Long usuarioId) {

@@ -13,6 +13,7 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -100,7 +101,30 @@ public class NormalizadorFoto {
         return img;
     }
 
-    static byte[] jpegSemMetadados(BufferedImage img) throws IOException {
+    /** Recorta o centro da imagem num quadrado e reduz para lado x lado (para fotos de perfil). */
+    public static BufferedImage quadrado(BufferedImage img, int lado) {
+        int menor = Math.min(img.getWidth(), img.getHeight());
+        int x = (img.getWidth() - menor) / 2, y = (img.getHeight() - menor) / 2;
+        BufferedImage atual = img.getSubimage(x, y, menor, menor);
+        int tamanho = menor;
+        // Reduz em etapas de no máximo metade, para a foto não ficar serrilhada.
+        do {
+            tamanho = Math.max(lado, tamanho / 2);
+            if (menor <= lado) tamanho = menor;
+            BufferedImage menorImg = new BufferedImage(tamanho, tamanho, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = menorImg.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, tamanho, tamanho);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.drawImage(atual, 0, 0, tamanho, tamanho, null);
+            g.dispose();
+            atual = menorImg;
+        } while (tamanho > lado);
+        return atual;
+    }
+
+    public static byte[] jpegSemMetadados(BufferedImage img) throws IOException {
         BufferedImage rgb = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = rgb.createGraphics();
         g.setColor(Color.WHITE);

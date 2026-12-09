@@ -30,6 +30,10 @@ public class Usuario {
     @Column(length = 30)
     private String tema;
 
+    /** Nome da foto de perfil na tabela foto (null = sem foto). */
+    @Column(length = 80)
+    private String foto;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Papel papel = Papel.USUARIO;
@@ -77,6 +81,10 @@ public class Usuario {
     public String getBairro() { return bairro; }
     public void setBairro(String bairro) { this.bairro = bairro; }
     public String getTema() { return tema; }
+    public String getFoto() { return foto; }
+    public void setFoto(String foto) { this.foto = foto; }
+    /** Endereço da foto de perfil, com a versão no fim para o navegador poder guardar em cache. */
+    public String fotoUrl() { return foto == null ? null : "/api/usuarios/" + id + "/foto?v=" + foto.replaceAll("[^a-z0-9]", "").substring(6, 14); }
     public void setTema(String tema) { this.tema = tema; }
     public Papel getPapel() { return papel; }
     public void setPapel(Papel papel) { this.papel = papel; }

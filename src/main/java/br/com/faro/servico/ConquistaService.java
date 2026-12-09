@@ -26,7 +26,7 @@ public class ConquistaService {
     public record Progresso(Nivel nivel, int sequencia, int melhorSequencia, Map<String, Long> contagens,
                             List<Medalha> medalhas, Map<String, Integer> pontos) {}
 
-    public record PosicaoRanking(int posicao, String nome, int nivel, String titulo, long xp, boolean eu) {}
+    public record PosicaoRanking(int posicao, String nome, int nivel, String titulo, long xp, boolean eu, String fotoUrl) {}
 
     public record Ranking(String escopo, String periodo, List<PosicaoRanking> itens) {}
 
@@ -145,7 +145,8 @@ public class ConquistaService {
             Usuario u = pessoas.get(id);
             Nivel n = nivel(totais.getOrDefault(id, 0L));
             String nome = u == null ? "Vizinho" : u.nomePublico();
-            itens.add(new PosicaoRanking(posicao, nome, n.nivel(), n.titulo(), doMes.getOrDefault(id, 0L), souEu));
+            itens.add(new PosicaoRanking(posicao, nome, n.nivel(), n.titulo(), doMes.getOrDefault(id, 0L), souEu,
+                    u == null ? null : u.fotoUrl()));
         }
         itens.sort(Comparator.comparingInt(PosicaoRanking::posicao));
         String escopo = bairro == null ? "Geral" : eu.getBairro().trim();
