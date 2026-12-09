@@ -103,6 +103,8 @@ e-mails saem por um script do Google (Apps Script) na conta do Gmail, chamado po
    `PETTRACK_EMAIL_SCRIPT_URL` e `PETTRACK_EMAIL_SEGREDO` (o valor de `SEGREDO` nas propriedades do
    script). A chave `PETTRACK_CHAVE_DADOS` é gerada pelo Render: não troque depois.
 
+Com o GitHub ligado ao Render, cada `git push` no ramo publicado gera uma nova versão do site sozinho.
+
 As fotos ficam no banco (tabela `foto`), porque o disco do Render é apagado a cada reinício. No plano
 grátis o site "dorme" depois de 15 minutos sem uso e leva cerca de 1 minuto para acordar.
 
