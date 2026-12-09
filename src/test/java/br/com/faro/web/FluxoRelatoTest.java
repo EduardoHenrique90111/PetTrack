@@ -168,7 +168,7 @@ class FluxoRelatoTest {
 
     @Test
     void buscaPorAreaNaoRevelaOPontoExatoDeQuemPublicou() throws Exception {
-        double lat = -23.6101, lon = -46.7012;
+        double lat = -22.9101, lon = -43.2012;
         JsonNode r = cadastrar("PERDIDO", png(animal(GRAMA, CARAMELO, null, 64, 64)), lat, lon, "privado@exemplo.com", null).get("relato");
         long id = r.get("id").asLong();
         double[] centro = br.com.faro.match.Geo.centroDaCelula(lat, lon, 500);
