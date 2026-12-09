@@ -28,8 +28,13 @@ def foto(nome, corpo=(195, 140, 70), fundo=(90, 140, 70)):
     return str(caminho)
 
 
+def mascarar(email):
+    nome, dominio = email.split("@", 1)
+    return (nome[:1] if len(nome) <= 2 else nome[:2]) + "***@" + dominio
+
+
 def codigo_do_log(email, depois=0.0):
-    padrao = re.compile(r"Para: " + re.escape(email) + r"\s*\nAssunto: Seu código do PetTrack: (\d{6})")
+    padrao = re.compile(r"Para: " + re.escape(mascarar(email)) + r"\s*\nAssunto: Seu código do PetTrack: (\d{6})")
     for _ in range(40):
         achados = padrao.findall(LOG.read_text(errors="replace"))
         if achados:
