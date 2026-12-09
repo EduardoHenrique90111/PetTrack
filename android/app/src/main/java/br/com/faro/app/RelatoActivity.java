@@ -120,7 +120,6 @@ public class RelatoActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle saida) {
         super.onSaveInstanceState(saida);
-        // O app da câmera pode fazer o Android fechar esta tela; sem isto a foto tirada se perdia.
         if (arquivoCamera != null) saida.putString("arquivoCamera", arquivoCamera.getAbsolutePath());
         if (latitude != null) {
             saida.putDouble("latitude", latitude);
@@ -129,7 +128,6 @@ public class RelatoActivity extends Activity {
         }
     }
 
-    /** Busca o endereço digitado no servidor (rua e número, bairro, cidade ou CEP). */
     private void buscarEndereco() {
         String q = endereco.getText().toString().trim();
         if (q.length() < 3) {
@@ -250,10 +248,6 @@ public class RelatoActivity extends Activity {
         }
     }
 
-    /**
-     * Reduz a foto para no máximo ~1600 px. Ao recomprimir, o JPEG perde a etiqueta de orientação
-     * do EXIF, então a foto é girada aqui; antes as fotos em pé chegavam deitadas no servidor.
-     */
     private static byte[] reduzir(byte[] original, int orientacao) throws IOException {
         BitmapFactory.Options op = new BitmapFactory.Options();
         op.inJustDecodeBounds = true;
@@ -329,7 +323,6 @@ public class RelatoActivity extends Activity {
         definirLocal(lat, lon, origem, true);
     }
 
-    /** Marca o ponto e, se veio do GPS, mostra o endereço aproximado para a pessoa conferir. */
     private void definirLocal(double lat, double lon, String origem, boolean descrever) {
         latitude = lat;
         longitude = lon;

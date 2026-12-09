@@ -4,7 +4,6 @@ import br.com.faro.seguranca.CifraEmail;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 
-/** Grava o e-mail cifrado no banco e devolve o texto puro para o código. */
 @Converter
 public class EmailCifrado implements AttributeConverter<String, String> {
     @Override

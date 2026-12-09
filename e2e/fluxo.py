@@ -1,10 +1,3 @@
-"""Teste de ponta a ponta do PetTrack num navegador de verdade.
-
-Uso: python e2e/fluxo.py http://localhost:8080 app.log [pasta-capturas]
-
-O servidor precisa estar em modo de teste de e-mail (sem spring.mail.username):
-o código de acesso é lido do log, como faria quem roda o projeto sem Gmail configurado.
-"""
 import pathlib
 import re
 import sys

@@ -41,7 +41,6 @@ public class EnvioEmail {
     private final String remetente;
     private final String nomeRemetente;
     private final Deque<Mensagem> caixaDeTeste = new ConcurrentLinkedDeque<>();
-    /** Endereço do script do Google (Apps Script) que envia pelo Gmail via HTTPS; vazio = usa SMTP. */
     private final String scriptUrl;
     private final String scriptSegredo;
     private final HttpClient http = HttpClient.newBuilder()
@@ -63,7 +62,6 @@ public class EnvioEmail {
             impl.setPassword(impl.getPassword().replace(" ", ""));
         }
         String senha = remetenteSmtp instanceof JavaMailSenderImpl impl ? impl.getPassword() : null;
-        // Sem senha, ou ainda com o texto de exemplo do README, o envio falharia e ninguém entraria.
         this.temSenha = !(remetenteSmtp instanceof JavaMailSenderImpl)
                 || (senha != null && !senha.isBlank() && !senha.toUpperCase().contains("COLE_AQUI"));
         this.usuario = usuario == null ? "" : usuario.trim();
@@ -165,7 +163,7 @@ public class EnvioEmail {
         try {
             return corpo == null ? null : JSON.readTree(corpo);
         } catch (Exception e) {
-            return null; // página de erro do Google em HTML
+            return null;
         }
     }
 

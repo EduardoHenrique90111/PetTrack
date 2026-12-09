@@ -12,11 +12,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Limita quantos códigos de acesso um mesmo endereço IP pode pedir por hora. Sem isso, alguém
- * poderia usar o PetTrack para mandar e-mails para milhares de endereços e a conta do Gmail
- * seria bloqueada por spam. Use 0 em {@code pettrack.auth.codigos-por-ip-hora} para desligar.
- */
 @Component
 public class LimitePorIp {
     private static final int MAX_IPS = 10_000;
@@ -55,7 +50,6 @@ public class LimitePorIp {
         fila.addLast(System.currentTimeMillis());
     }
 
-    /** Só confere se o limite já foi atingido, sem contar este pedido (para contar apenas os erros). */
     public synchronized void conferir(String ip) {
         if (maximo <= 0 || ip == null) return;
         if (recentes(ip).size() >= maximo) throw new MuitasTentativas(mensagem);

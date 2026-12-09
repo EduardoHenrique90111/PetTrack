@@ -101,13 +101,11 @@ public class NormalizadorFoto {
         return img;
     }
 
-    /** Recorta o centro da imagem num quadrado e reduz para lado x lado (para fotos de perfil). */
     public static BufferedImage quadrado(BufferedImage img, int lado) {
         int menor = Math.min(img.getWidth(), img.getHeight());
         int x = (img.getWidth() - menor) / 2, y = (img.getHeight() - menor) / 2;
         BufferedImage atual = img.getSubimage(x, y, menor, menor);
         int tamanho = menor;
-        // Reduz em etapas de no máximo metade, para a foto não ficar serrilhada.
         do {
             tamanho = Math.max(lado, tamanho / 2);
             if (menor <= lado) tamanho = menor;

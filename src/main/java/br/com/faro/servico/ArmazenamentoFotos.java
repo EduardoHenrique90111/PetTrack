@@ -16,10 +16,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Guarda as fotos no banco (tabela foto), para elas sobreviverem a reinícios em hospedagens
- * sem disco permanente, como o Render. Fotos antigas que ainda estão na pasta continuam sendo lidas.
- */
 @Service
 public class ArmazenamentoFotos {
     private static final String EXTENSAO_ANTIGA = ".img";
@@ -28,7 +24,6 @@ public class ArmazenamentoFotos {
     private final NormalizadorFoto normalizador;
     private final JdbcTemplate jdbc;
 
-    /** Só com a pasta (usado em testes de imagem). */
     public ArmazenamentoFotos(String pasta, long maxPixels) throws IOException {
         this(pasta, maxPixels, null);
     }
@@ -55,7 +50,6 @@ public class ArmazenamentoFotos {
         return new FotoSalva(nome, foto.imagem());
     }
 
-    /** Foto de perfil: sem metadados, recortada em quadrado e reduzida para lado x lado. */
     public String salvarAvatar(byte[] bytes, int lado) throws IOException {
         NormalizadorFoto.FotoNormalizada foto = normalizador.normalizar(bytes);
         byte[] jpeg = NormalizadorFoto.jpegSemMetadados(NormalizadorFoto.quadrado(foto.imagem(), lado));
@@ -81,21 +75,18 @@ public class ArmazenamentoFotos {
         return nome.endsWith(EXTENSAO_ANTIGA) ? normalizador.normalizar(bytes).jpeg() : bytes;
     }
 
-    /** Apaga uma foto que não é mais usada. Falhas são ignoradas: sobra só um arquivo a mais. */
     public void apagar(String nome) {
         if (nome == null || nome.isBlank()) return;
         if (jdbc != null) {
             try {
                 jdbc.update("DELETE FROM foto WHERE nome = ?", nome);
             } catch (DataAccessException e) {
-                // tudo bem
             }
         }
         try {
             Path p = pasta.resolve(nome).normalize();
             if (p.startsWith(pasta) && !p.equals(pasta)) Files.deleteIfExists(p);
         } catch (IOException | RuntimeException e) {
-            // tudo bem
         }
     }
 

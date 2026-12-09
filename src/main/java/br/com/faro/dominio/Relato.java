@@ -38,7 +38,6 @@ public class Relato {
     @Column(length = 1000)
     private String descricao;
 
-    /** E-mail de contato, guardado cifrado. */
     @Convert(converter = EmailCifrado.class)
     @Column(nullable = false, length = 512)
     private String contato;

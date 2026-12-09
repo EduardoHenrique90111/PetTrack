@@ -1,11 +1,3 @@
-/**
- * PetTrack: envia os e-mails do site (códigos de login e avisos) pela conta Gmail.
- *
- * O Render (plano grátis) bloqueia SMTP, então o servidor chama este script por HTTPS.
- * Publique como "App da Web": Executar como = Eu; Quem pode acessar = Qualquer pessoa.
- * Em Configurações do projeto > Propriedades do script, crie SEGREDO com o mesmo valor
- * da variável PETTRACK_EMAIL_SEGREDO do Render. Sem o segredo certo, nada é enviado.
- */
 function doPost(e) {
   var dados;
   try {
@@ -38,7 +30,6 @@ function doGet() {
   return responder({ ok: true, servico: 'PetTrack e-mail' });
 }
 
-/** Rode uma vez no editor para criar um segredo aleatório (aparece no registro de execução). */
 function criarSegredo() {
   var props = PropertiesService.getScriptProperties();
   var atual = props.getProperty('SEGREDO');
@@ -53,7 +44,6 @@ function criarSegredo() {
   Logger.log('SEGREDO criado. Copie o valor em Configurações do projeto > Propriedades do script.');
 }
 
-/** Rode no editor para autorizar o envio e testar: manda um e-mail para a própria conta. */
 function testarEnvio() {
   var eu = Session.getActiveUser().getEmail();
   MailApp.sendEmail(eu, 'PetTrack: teste do script de e-mail', 'Se chegou, o script está funcionando.');

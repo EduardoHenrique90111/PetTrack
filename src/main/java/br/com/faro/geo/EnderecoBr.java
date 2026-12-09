@@ -10,12 +10,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Entende endereços escritos do jeito brasileiro, como
- * "R. Victor Barreto, 2288 - Centro, Canoas - RS, 92010-000", e separa rua, número, bairro,
- * cidade, UF e CEP. Os serviços de mapa (OpenStreetMap) acertam muito mais quando recebem
- * essas partes separadas do que o texto inteiro com hífens, CEP e complemento.
- */
 public final class EnderecoBr {
     private EnderecoBr() {}
 
@@ -68,7 +62,6 @@ public final class EnderecoBr {
         for (String[] p : pares) ABREVIACOES.put(p[0], p[1]);
     }
 
-    /** O endereço separado em partes. Qualquer parte pode faltar. */
     public record Consulta(String original, String cep, String rua, String numero, String bairro, String cidade,
                            String uf, String nome) {
 
@@ -84,7 +77,6 @@ public final class EnderecoBr {
             return cep != null && rua == null && bairro == null && cidade == null && nome == null;
         }
 
-        /** Partes que o usuário não escreveu, preenchidas com o que veio do CEP. */
         public Consulta completar(String ruaCep, String bairroCep, String cidadeCep, String ufCep) {
             return new Consulta(original, cep,
                     rua != null ? rua : vazioNulo(ruaCep),
@@ -95,13 +87,11 @@ public final class EnderecoBr {
                     nome);
         }
 
-        /** Rua com número, como o Nominatim espera no campo "street". */
         public String ruaComNumero(boolean comNumero) {
             if (rua == null) return null;
             return comNumero && numero != null && !numero.toLowerCase(Locale.ROOT).startsWith("s") ? numero + " " + rua : rua;
         }
 
-        /** Textos para tentar no Nominatim, do mais preciso ao mais genérico. */
         public List<String> variantes() {
             LinkedHashSet<String> v = new LinkedHashSet<>();
             String est = estado() != null ? ", " + estado() : "";
@@ -121,7 +111,6 @@ public final class EnderecoBr {
             return List.copyOf(v);
         }
 
-        /** O texto sem CEP, complemento e abreviações, para buscas que aceitam texto livre. */
         public String textoLimpo() {
             List<String> partes = new ArrayList<>();
             if (nome != null) partes.add(nome);
@@ -188,7 +177,6 @@ public final class EnderecoBr {
             }
             if (COMPLEMENTO.matcher(t).matches()) continue;
             if (uf == null && (i > 0 || !pareceVia(t))) {
-                // "Canoas RS"
                 int espaco = t.lastIndexOf(' ');
                 if (espaco > 0) {
                     String fim = t.substring(espaco + 1);
@@ -215,7 +203,6 @@ public final class EnderecoBr {
                     numero = mf.group(2).toUpperCase(Locale.ROOT);
                 } else if (sobra.size() == 1 && mm.matches() && pareceVia(mm.group(1)) && maisDeUmaPalavra(mm.group(1))
                         && !terminaEmKm(mm.group(1)) && !simplificar(mm.group(3)).matches("(de|da|do|das|dos|e) .*")) {
-                    // "Av Paulista 1000 São Paulo": rua, número e cidade sem vírgulas
                     primeira = mm.group(1).strip();
                     numero = mm.group(2).toUpperCase(Locale.ROOT);
                     cidadeNoTexto = mm.group(3).strip();
@@ -240,7 +227,6 @@ public final class EnderecoBr {
         return new Consulta(original, cep, rua, numero, bairro, cidade, uf, nome);
     }
 
-    /** "sao joao" e "São João" viram a mesma coisa. */
     public static String simplificar(String s) {
         if (s == null) return "";
         return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
@@ -268,7 +254,6 @@ public final class EnderecoBr {
         return TIPOS_DE_VIA.contains(primeira) || primeira.matches("br|rs|sp|sc|pr|mg|rj|ba|go|df|es");
     }
 
-    /** "R. Gal. Osório" vira "Rua General Osório". */
     static String expandir(String texto, boolean inicioDeRua) {
         String[] palavras = texto.split(" ");
         StringBuilder sb = new StringBuilder();

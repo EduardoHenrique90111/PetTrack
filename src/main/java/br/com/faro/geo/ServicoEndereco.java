@@ -25,19 +25,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
-/**
- * Busca de endereços para o mapa do PetTrack.
- *
- * <ul>
- *   <li><b>Sugestões enquanto a pessoa digita:</b> Photon (komoot), que tolera erros de digitação e
- *   dá preferência ao que está perto do mapa. O Nominatim proíbe uso em autocompletar.</li>
- *   <li><b>Busca completa (Enter):</b> CEP pelo ViaCEP, depois Nominatim com o endereço separado em
- *   rua, número, cidade e estado, e o Photon junto para cobrir nomes de lugares e erros.</li>
- *   <li><b>Endereço de um ponto:</b> Nominatim reverso, para mostrar "Perto de: Rua X, 123".</li>
- * </ul>
- * Tudo passa pelo servidor: assim o PetTrack se identifica como pedem esses serviços, guarda as
- * respostas em cache e respeita o limite de 1 pedido por segundo do Nominatim.
- */
 @Service
 public class ServicoEndereco {
     private static final Logger log = LoggerFactory.getLogger(ServicoEndereco.class);
@@ -76,9 +63,6 @@ public class ServicoEndereco {
                 .followRedirects(HttpClient.Redirect.NORMAL).build();
     }
 
-    /* ------------------------------------------------------------------ sugestões */
-
-    /** Sugestões rápidas para a lista que aparece enquanto a pessoa digita. Nunca lança erro. */
     public List<Lugar> sugerir(String texto, Double lat, Double lon) {
         String q = texto == null ? "" : texto.strip();
         if (q.length() < 3) return List.of();
@@ -105,9 +89,6 @@ public class ServicoEndereco {
         return fim;
     }
 
-    /* ------------------------------------------------------------------ busca completa */
-
-    /** Busca completa, usada quando a pessoa aperta Enter ou "Ir". */
     public List<Lugar> buscar(String texto, Double lat, Double lon) {
         String q = texto == null ? "" : texto.strip();
         if (q.length() < 2) return List.of();
@@ -133,7 +114,6 @@ public class ServicoEndereco {
             }
         }
 
-        // O Photon roda em paralelo enquanto o Nominatim espera a vez.
         String textoPhoton = c.textoLimpo().isBlank() ? (c.soCep() ? null : q) : c.textoLimpo();
         CompletableFuture<List<Lugar>> doPhoton = textoPhoton == null ? CompletableFuture.completedFuture(List.of())
                 : CompletableFuture.supplyAsync(() -> {
@@ -174,9 +154,6 @@ public class ServicoEndereco {
             algumRespondeu = true;
         }
 
-        // Com rua ou CEP, o resultado do Nominatim (endereço separado em partes) vem primeiro.
-        // Para nomes de lugares ("Unilasalle", "Parque da Redenção") o Photon costuma acertar
-        // melhor e vem na frente.
         List<Lugar> todos = new ArrayList<>();
         if (c.temRua() || c.cep() != null) {
             todos.addAll(doNominatim);
@@ -198,9 +175,6 @@ public class ServicoEndereco {
         return fim;
     }
 
-    /* ------------------------------------------------------------------ endereço de um ponto */
-
-    /** Endereço aproximado de um ponto do mapa. Vazio se não souber ou se o serviço falhar. */
     public Optional<Lugar> endereco(double lat, double lon) {
         String chave = String.format(Locale.ROOT, "%.4f,%.4f", lat, lon);
         Optional<Lugar> guardado = cacheReverso.get(chave);
@@ -219,8 +193,6 @@ public class ServicoEndereco {
             return Optional.empty();
         }
     }
-
-    /* ------------------------------------------------------------------ provedores */
 
     private List<Lugar> viaCep(EnderecoBr.Consulta c, Double lat, Double lon) throws IOException {
         Optional<JsonNode> cep = consultarCep(c.cep());
@@ -282,8 +254,6 @@ public class ServicoEndereco {
         }
         return lista;
     }
-
-    /* ------------------------------------------------------------------ conversão */
 
     private List<Lugar> listaNominatim(JsonNode r) {
         List<Lugar> lista = new ArrayList<>();
@@ -385,7 +355,6 @@ public class ServicoEndereco {
         List<Double> caixa = null;
         JsonNode ext = p.path("extent");
         if (ext.isArray() && ext.size() == 4 && !"numero".equals(precisao)) {
-            // Photon: [oeste, norte, leste, sul]
             caixa = List.of(ext.get(3).asDouble(), ext.get(0).asDouble(), ext.get(1).asDouble(), ext.get(2).asDouble());
         }
         return new Lugar(titulo, juntar(detalhe), coords.get(1).asDouble(), coords.get(0).asDouble(), caixa, precisao);
@@ -402,8 +371,6 @@ public class ServicoEndereco {
             default -> "highway".equals(categoria) ? "rua" : "lugar";
         };
     }
-
-    /* ------------------------------------------------------------------ HTTP */
 
     private JsonNode pedirNominatim(String url) throws IOException {
         esperarVezNominatim();
@@ -451,15 +418,12 @@ public class ServicoEndereco {
         }
     }
 
-    /* ------------------------------------------------------------------ utilidades */
-
     private String emailParam() {
         return email.isEmpty() ? "" : "&email=" + codificar(email);
     }
 
     private static String vies(Double lat, Double lon) {
         if (lat == null || lon == null) return "";
-        // Prefere (sem obrigar) resultados num quadrado de ~110 km em volta do mapa.
         return String.format(Locale.ROOT, "&viewbox=%.4f,%.4f,%.4f,%.4f", lon - .5, lat + .5, lon + .5, lat - .5);
     }
 
@@ -534,7 +498,6 @@ public class ServicoEndereco {
         return Math.sqrt(dLat * dLat + dLon * dLon) * 6_371_000;
     }
 
-    /** Cache pequeno em memória, com limite de itens e validade. */
     static final class Cache<K, V> {
         private record Item<V>(V valor, long expira) {}
 

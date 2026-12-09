@@ -16,7 +16,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Testa a busca de endereços contra um servidor falso que imita Nominatim, Photon e ViaCEP. */
 class ServicoEnderecoTest {
     private HttpServer servidor;
     private final List<String> pedidos = new CopyOnWriteArrayList<>();
@@ -91,7 +90,6 @@ class ServicoEnderecoTest {
         assertThat(l.latitude()).isEqualTo(-29.9177);
         assertThat(pedidos).anyMatch(p -> p.contains("state=Rio Grande do Sul") && p.contains("country=Brasil"));
         assertThat(agentes).allMatch(a -> a.startsWith("PetTrack/"));
-        // O lugar do Uruguai foi descartado.
         assertThat(r).noneMatch(x -> x.detalhe().contains("Montevideo"));
     }
 

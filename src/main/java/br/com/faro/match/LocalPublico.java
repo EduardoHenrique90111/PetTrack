@@ -8,7 +8,6 @@ public final class LocalPublico {
     private LocalPublico() {}
 
     public static boolean privado(Relato r) {
-        // Quem está com o animal (ou não disse) pode ter marcado a própria casa: o ponto vira uma área.
         return r.getTipo() == TipoRelato.PERDIDO || r.getSituacao() == null || r.getSituacao() == Situacao.ESTOU_COM_ELE;
     }
 

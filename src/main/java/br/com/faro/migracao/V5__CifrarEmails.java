@@ -13,11 +13,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
-/**
- * Cifra os e-mails que já estavam no banco em texto puro e preenche os índices cegos.
- * Roda uma única vez (o Flyway registra a versão 5), logo depois do V4 criar as colunas.
- * O Spring Boot entrega este bean ao Flyway automaticamente.
- */
 @Component
 public class V5__CifrarEmails extends BaseJavaMigration {
     private static final Logger log = LoggerFactory.getLogger(V5__CifrarEmails.class);

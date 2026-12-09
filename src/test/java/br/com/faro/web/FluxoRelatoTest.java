@@ -185,7 +185,6 @@ class FluxoRelatoTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(pertoDoCentro).findValuesAsText("id")).contains("" + id);
 
-        // Encontrado sem dizer a situação também fica com o local aproximado.
         String semSituacao = mvc.perform(multipart("/api/relatos")
                         .file(new MockMultipartFile("foto", "f.png", "image/png", png(animal(GRAMA, PRETO, null, 64, 64))))
                         .header("Authorization", auth("privado@exemplo.com"))

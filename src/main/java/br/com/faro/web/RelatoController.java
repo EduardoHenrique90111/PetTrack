@@ -71,7 +71,6 @@ public class RelatoController {
         }
         if (vistoEm == null && exif.tiradaEm() != null
                 && exif.tiradaEm().isAfter(Instant.now().minus(Duration.ofDays(cfg.janelaDias())))) {
-            // Uma foto antiga da galeria não deve jogar o relato para meses atrás (ele sairia da busca).
             vistoEm = exif.tiradaEm();
         }
         if (vistoEm != null && vistoEm.isAfter(Instant.now().plusSeconds(300))) {

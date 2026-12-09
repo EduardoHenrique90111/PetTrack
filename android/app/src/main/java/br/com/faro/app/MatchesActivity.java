@@ -96,7 +96,6 @@ public class MatchesActivity extends Activity {
             ((TextView) item.findViewById(R.id.textoDetalhe)).setText(String.format(Locale.forLanguageTag("pt-BR"),
                     "%s · %s · %s\nCompare as fotos: só o tutor confirma se é o mesmo animal.",
                     nomePet, juntar(encontrado.getJSONArray("cores")), STATUS.getOrDefault(status, status)));
-            // Só o tutor responde, e só enquanto não decidiu (antes, quem encontrou via os botões e recebia erro).
             boolean podeResponder = m.optBoolean("souTutor") && !"CONFIRMADO".equals(status) && !"DESCARTADO".equals(status);
             int visivel = podeResponder ? View.VISIBLE : View.GONE;
             item.findViewById(R.id.botaoEMeu).setVisibility(visivel);

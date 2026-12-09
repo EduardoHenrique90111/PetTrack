@@ -21,7 +21,6 @@ public class AuthController {
     private final AutenticacaoService auth;
     private final LimitePorIp limite;
 
-    /** Senhas erradas por rede: freia quem tenta adivinhar senhas de várias contas. Acertos não contam. */
     private final LimitePorIp limiteSenha = new LimitePorIp(30, Duration.ofMinutes(15),
             "Muitas tentativas de entrar a partir desta rede. Espere alguns minutos.");
 
@@ -30,10 +29,8 @@ public class AuthController {
         this.limite = limite;
     }
 
-    /** proposito: "cadastro", "senha" (esqueci minha senha) ou vazio (entrar só com o código). */
     public record PedidoCodigo(String email, String nome, String bairro, String proposito) {}
 
-    /** senha: opcional; quando vem, cria ou troca a senha da conta junto com a confirmação do código. */
     public record Verificacao(String email, String codigo, String senha) {}
 
     public record Login(String email, String senha) {}

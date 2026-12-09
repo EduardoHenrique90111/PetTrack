@@ -23,22 +23,6 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 
-/**
- * Protege os e-mails guardados no banco.
- *
- * <ul>
- *   <li>O e-mail é cifrado com AES-256-GCM (um IV aleatório por valor), então quem
- *       copiar o arquivo do banco vê só "v1:..." no lugar do endereço.</li>
- *   <li>Para achar uma conta pelo e-mail sem decifrar a tabela inteira, guardamos ao
- *       lado um "índice cego": HMAC-SHA256 do e-mail normalizado. É determinístico
- *       (o mesmo e-mail sempre dá o mesmo índice), mas sem a chave não dá para
- *       testar e-mails contra ele.</li>
- * </ul>
- *
- * A chave mestra vem de {@code pettrack.seguranca.chave} (variável PETTRACK_CHAVE_DADOS)
- * ou do arquivo {@code config/chave-dados.txt}, criado na primeira execução.
- * Sem essa chave os e-mails não podem ser lidos: faça backup dela.
- */
 @Component
 public class CifraEmail {
     private static final Logger log = LoggerFactory.getLogger(CifraEmail.class);
@@ -67,7 +51,6 @@ public class CifraEmail {
         atual = this;
     }
 
-    /** Usado pelo conversor JPA e pelos callbacks das entidades, que não recebem injeção. */
     public static CifraEmail atual() {
         CifraEmail c = atual;
         if (c == null) throw new IllegalStateException("CifraEmail ainda não foi iniciada.");
@@ -97,7 +80,6 @@ public class CifraEmail {
         }
     }
 
-    /** Decifra um valor "v1:..."; valores antigos sem o prefixo (texto puro) passam direto. */
     public String decifrar(String valor) {
         if (valor == null || !cifrado(valor)) return valor;
         try {
@@ -113,7 +95,6 @@ public class CifraEmail {
         }
     }
 
-    /** Índice cego (HMAC-SHA256 em hexadecimal, 64 caracteres) do e-mail normalizado. */
     public String indice(String email) {
         if (email == null) return null;
         try {
@@ -125,7 +106,6 @@ public class CifraEmail {
         }
     }
 
-    /** Versão para logs: "jo***@gmail.com". */
     public static String mascarar(String email) {
         if (email == null || email.isBlank()) return "(vazio)";
         if (cifrado(email)) return "(cifrado)";
@@ -169,7 +149,6 @@ public class CifraEmail {
             try {
                 Files.setPosixFilePermissions(arquivo, PosixFilePermissions.fromString("rw-------"));
             } catch (UnsupportedOperationException | IOException ignorar) {
-                // Windows: sem permissões POSIX; o arquivo fica protegido pela pasta do usuário.
             }
             log.warn("""
 
@@ -191,11 +170,9 @@ public class CifraEmail {
             try {
                 chave = Base64.getUrlDecoder().decode(base64);
             } catch (IllegalArgumentException ignorar) {
-                // segue abaixo
             }
         }
         if (chave != null && chave.length == 32) return chave;
-        // Texto aleatório longo em outro formato (ex.: gerado pelo painel da hospedagem): vira 32 bytes por SHA-256.
         if (base64.length() >= 40) {
             try {
                 return java.security.MessageDigest.getInstance("SHA-256").digest(base64.getBytes(StandardCharsets.UTF_8));

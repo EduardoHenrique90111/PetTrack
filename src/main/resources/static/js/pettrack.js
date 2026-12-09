@@ -1,6 +1,5 @@
 'use strict';
 
-/* ---------- utilidades ---------- */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -9,7 +8,6 @@ const num = n => Number(n || 0).toLocaleString('pt-BR');
 const km = n => Number(n).toLocaleString('pt-BR', {maximumFractionDigits: 1});
 const idPublico = id => '#PT-' + String(id).padStart(4, '0');
 const iniciais = nome => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
-/** Conteúdo do círculo de avatar: a foto de perfil, se houver, ou as iniciais. */
 const rostoDe = (nome, fotoUrl) => fotoUrl ? `<img src="${esc(fotoUrl)}" alt="" loading="lazy">` : esc(iniciais(nome));
 const pausa = ms => new Promise(ok => setTimeout(ok, ms));
 const preencher = (sel, conteudo) => { const el = $(sel); if (el) el.innerHTML = conteudo; return el; };
@@ -78,7 +76,6 @@ function aviso(texto) {
   setTimeout(() => t.remove(), 3600);
 }
 
-/* ---------- ícones ---------- */
 const I = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 const ico = {
   pata: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="6" cy="9.5" rx="2" ry="2.6"/><ellipse cx="10" cy="5.5" rx="2" ry="2.6"/><ellipse cx="14.5" cy="5.5" rx="2" ry="2.6"/><ellipse cx="18.5" cy="9.5" rx="2" ry="2.6"/><path d="M12 11c-3.2 0-6 3.6-6 6.2 0 1.8 1.4 2.8 3.1 2.8 1.2 0 1.9-.6 2.9-.6s1.7.6 2.9.6c1.7 0 3.1-1 3.1-2.8C18 14.6 15.2 11 12 11z"/></svg>`,
@@ -111,7 +108,6 @@ const ico = {
 };
 const icoPeq = (svg, t = 13) => svg.replace('<svg', `<svg width="${t}" height="${t}"`);
 
-/* ---------- temas ---------- */
 const TEMAS = [
   {id: 'floresta', nome: 'Floresta', fundo: '#f3f5f4', cor: '#0b5d3b'},
   {id: 'oceano', nome: 'Oceano', fundo: '#f1f5f9', cor: '#0e6aa8'},
@@ -169,7 +165,6 @@ function abrirPaleta(botao) {
   }), 0);
 }
 
-/* ---------- estado da sessão ---------- */
 const estado = {usuario: undefined, progresso: null, contadores: {avisos: 0, mensagens: 0}, navegacao: 0};
 
 async function carregarSessao() {
@@ -215,7 +210,6 @@ async function registrarComparacao(relatoId) {
   } catch (e) { }
 }
 
-/* ---------- vocabulário do domínio ---------- */
 const ESPECIE = {CACHORRO: 'Cachorro', GATO: 'Gato', OUTRO: 'Outro', DESCONHECIDO: 'Não informada'};
 const PORTE = {PEQUENO: 'Pequeno', MEDIO: 'Médio', GRANDE: 'Grande'};
 
@@ -249,7 +243,6 @@ function seloNivel(m) {
   return `<span class="selo ${classes[m.nivel] || ''}">${esc(maiuscula(m.nivelTexto))}</span>`;
 }
 
-/* ---------- mapas ---------- */
 const CENTRO = [-23.5505, -46.6333];
 const TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 let mapasAbertos = [];
@@ -266,10 +259,8 @@ function regiaoSalva() {
   const ok = r && Array.isArray(r.c) && r.c.length === 2 && r.c.every(Number.isFinite) && Number.isFinite(r.z);
   return ok ? r : {c: CENTRO, z: 12};
 }
-/* Guarda a região que a pessoa olhou por último, para os próximos mapas abrirem ali e não em São Paulo. */
 function lembrarRegiao(mapa) {
   mapa.on('moveend', adiar(() => {
-    // Uma visão do país inteiro (zoom baixo) não é "a região da pessoa": só guarda de perto.
     if (!vivo(mapa) || mapa.getZoom() < 10) return;
     const c = mapa.getCenter();
     guardado.gravar(CHAVE_REGIAO, {c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: Math.max(11, Math.min(16, mapa.getZoom()))});
@@ -293,7 +284,6 @@ function enquadrar(mapa, pontos, zoomMax = 15) {
   if (pontos.length === 1) mapa.setView(pontos[0], 14);
   else if (pontos.length) mapa.fitBounds(pontos, {padding: [36, 36], maxZoom: zoomMax});
 }
-/* Se a pessoa já olhou uma região, mostra só os registros perto dela (até 40 km), e não o país inteiro. */
 function enquadrarPerto(mapa, pontos, temRegiao = !!guardado.ler(CHAVE_REGIAO, null)) {
   if (!temRegiao) { enquadrar(mapa, pontos); return; }
   const centro = L.latLng(regiaoSalva().c);
@@ -301,11 +291,9 @@ function enquadrarPerto(mapa, pontos, temRegiao = !!guardado.ler(CHAVE_REGIAO, n
   if (perto.length) enquadrar(mapa, perto);
 }
 
-/* ---------- busca de endereço ---------- */
 const PRECISAO = {numero: 'Número', rua: 'Rua', bairro: 'Bairro', cidade: 'Cidade', lugar: 'Lugar'};
 const textoLugar = l => [l.titulo, l.detalhe].filter(Boolean).join(' – ');
 
-/* Leva o mapa até o lugar escolhido, com o zoom certo para o tipo de lugar. */
 function irPara(mapa, l) {
   if (l.caixa && ['bairro', 'cidade', 'lugar'].includes(l.precisao)) {
     const [s, o, n, e] = l.caixa;
@@ -315,7 +303,6 @@ function irPara(mapa, l) {
   }
 }
 
-/* GPS do aparelho com mensagens claras para cada problema. */
 function minhaLocalizacao() {
   return new Promise((ok, erro) => {
     if (!navigator.geolocation) return erro(new Error('Este navegador não informa a localização.'));
@@ -339,10 +326,6 @@ function campoEndereco(id, dica = 'Rua e número, bairro, cidade ou CEP') {
   </div>`;
 }
 
-/*
- * Liga o campo de endereço: sugestões enquanto digita (com preferência para a região do mapa),
- * setas e Enter no teclado, e busca completa (CEP, rua com número…) ao apertar Enter ou "Ir".
- */
 function ligarBuscaEndereco(input, {mapa, aoEscolher}) {
   const lista = $('#' + input.id + '-lista');
   let itens = [];
@@ -440,7 +423,6 @@ function ligarBuscaEndereco(input, {mapa, aoEscolher}) {
   return {buscar, limpar: () => { input.value = escolhido = ''; itens = []; fechar(); }};
 }
 
-/* ---------- foto ---------- */
 function reduzirFoto(arquivo, lado = 1600) {
   return new Promise((ok, erro) => {
     const img = new Image();
@@ -465,7 +447,6 @@ function mostrarFotoEm(area, src) {
   area.prepend(img);
 }
 
-/* ---------- diálogo ---------- */
 function dialogo(html, aoAbrir) {
   const f = document.createElement('div');
   f.className = 'fundo-dialogo';
@@ -480,7 +461,6 @@ function dialogo(html, aoAbrir) {
   return fechar;
 }
 
-/* ---------- moldura ---------- */
 const NAV = [
   {id: 'inicio', longo: 'Início', curto: 'Início', ico: ico.inicio, celular: true},
   {id: 'mapa', longo: 'Mapa interativo', curto: 'Mapa', ico: ico.mapa, celular: true},
@@ -527,7 +507,6 @@ function moldura({secao, titulo = 'PetTrack', subtitulo = '', acao = '', logo = 
   return $('#tela');
 }
 
-/* ---------- rotas ---------- */
 const PROTEGIDAS = ['relatar', 'painel', 'pet', 'conquistas', 'admin', 'conversas'];
 const ROTAS = {};
 
@@ -573,7 +552,6 @@ function irDepoisDoLogin() {
   location.hash = destino && !/entrar|confirmar/.test(destino) ? destino : '#/painel';
 }
 
-/* ---------- Entrar: e-mail e senha (o código por e-mail só confirma o cadastro ou troca a senha) ---------- */
 const problemaSenha = (senha, confirmacao) => !senha || senha.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.'
   : !/\p{L}/u.test(senha) || !/\d/.test(senha) ? 'Use letras e números na senha.'
   : confirmacao !== undefined && senha !== confirmacao ? 'As duas senhas não são iguais.' : '';
@@ -592,7 +570,6 @@ function ligarVerSenha(raiz) {
   });
 }
 
-/** Guarda a sessão recém-aberta. Devolve true se ainda falta completar o perfil (nome ou senha). */
 function guardarSessao(s) {
   estado.usuario = s.usuario;
   estado.progresso = null;
@@ -609,7 +586,7 @@ ROTAS.entrar = async (args, params) => {
     etapa = 'perfil';
   }
   let email = guardado.ler('pt.ultimoEmail', '') || '';
-  let senhaDoCadastro = null; // fica só na memória até o código ser confirmado
+  let senhaDoCadastro = null;
   let pedido = null;
   let relogio = null;
   let podeReenviarEm = 0;
@@ -814,7 +791,6 @@ ROTAS.entrar = async (args, params) => {
   desenhar();
 };
 
-/* link "Confirmar que sou eu" do e-mail */
 ROTAS.confirmar = async (args, params) => {
   $('#raiz').innerHTML = `<div class="tela-login"><div class="caixa"><div class="cartao form" style="text-align:center;justify-items:center">
     <span class="envelope">${ico.email}</span><h1 style="font-size:20px">Confirmando seu e-mail…</h1><p class="erro" id="erro-confirmar"></p></div></div></div>`;
@@ -828,7 +804,6 @@ ROTAS.confirmar = async (args, params) => {
   }
 };
 
-/* ---------- Início ---------- */
 ROTAS.inicio = async (args, params, ainda) => {
   const u = estado.usuario;
   const tela = moldura({secao: 'inicio', subtitulo: u ? `Olá, ${u.nome.split(' ')[0]}${u.bairro ? ' · ' + u.bairro : ''}` : 'Reencontro de cães e gatos', largo: true});
@@ -885,7 +860,6 @@ function itemRelato(r) {
   </div>`;
 }
 
-/* ---------- Mapa interativo ---------- */
 ROTAS.mapa = async (args, params, ainda) => {
   const tela = moldura({secao: 'mapa', titulo: 'Mapa interativo', subtitulo: 'Alertas e avistamentos perto de você', acao: `<a class="btn pilula" href="#/relatar">+ Marcar ocorrência</a>`, largo: true});
   tela.innerHTML = `
@@ -920,7 +894,6 @@ ROTAS.mapa = async (args, params, ainda) => {
     if (matchMedia('(max-width: 959px)').matches && !primeiraVez) $('#selecionado').scrollIntoView({behavior: 'smooth', block: 'nearest'});
   };
   let mostrados = [];
-  // Conta só o que está dentro da parte do mapa que aparece na tela.
   const contarVisiveis = () => {
     if (!vivo(mapa)) return;
     const area = mapa.getBounds();
@@ -969,7 +942,6 @@ ROTAS.mapa = async (args, params, ainda) => {
   mapa.on('moveend', contarVisiveis);
   filtrar();
 
-  // Marca no mapa o lugar buscado ou a posição da pessoa.
   const destaque = L.layerGroup().addTo(mapa);
   const destacar = (latlng, rotulo, precisaoM) => {
     destaque.clearLayers();
@@ -1023,7 +995,6 @@ function cartaoSelecionado(r) {
   </section>`;
 }
 
-/* ---------- Reconhecimento por foto ---------- */
 ROTAS.buscar = async (args, params, ainda) => {
   const tela = moldura({secao: 'buscar', titulo: 'Reconhecimento', subtitulo: 'Comparação por foto', acao: `<a class="btn pilula claro" href="#/relatar/encontrado">Nova foto</a>`, largo: true});
   let id = args[0] ? Number(args[0]) : null;
@@ -1137,7 +1108,6 @@ function cartaoMatch(m, base, conversaId) {
   </section>`;
 }
 
-/* ---------- Registrar ocorrência ---------- */
 ROTAS.relatar = async (args, params, ainda) => {
   const tipoInicial = ['perdido', 'encontrado', 'avistamento'].includes(args[0]) ? args[0] : 'perdido';
   const tela = moldura({secao: 'relatar', titulo: 'Registrar ocorrência', largo: true});
@@ -1203,7 +1173,6 @@ ROTAS.relatar = async (args, params, ainda) => {
   let pino = null;
   let circulo = null;
   let pedidoEndereco = 0;
-  // Mostra o endereço do ponto marcado, para a pessoa conferir se está no lugar certo.
   const descrever = adiar(async () => {
     if (!ponto) return;
     const meu = ++pedidoEndereco;
@@ -1213,7 +1182,6 @@ ROTAS.relatar = async (args, params, ainda) => {
     el.classList.toggle('oculto', !l);
     el.innerHTML = l ? `${icoPeq(ico.pino, 12)} Perto de <b>${esc(textoLugar(l))}</b>` : '';
   }, 350);
-  // modo: 'area' mostra a área de busca inteira, 'ponto' aproxima no pino, 'nada' não mexe no mapa.
   const desenharPonto = (modo = 'nada') => {
     if (!ponto) return;
     const r = {tipo: tipo === 'perdido' ? 'PERDIDO' : 'ENCONTRADO', situacao: tipo === 'avistamento' ? 'VI_PASSANDO' : null, latitude: ponto[0], longitude: ponto[1]};
@@ -1353,7 +1321,6 @@ ROTAS.relatar = async (args, params, ainda) => {
   aplicarTipo();
 };
 
-/* ---------- Ficha pública de um relato ---------- */
 ROTAS.animal = async (args, params, ainda) => {
   const tela = moldura({secao: 'mapa', titulo: 'Ficha do registro', subtitulo: 'Perfis de animais', largo: true});
   const r = await api('/api/relatos/' + Number(args[0]));
@@ -1442,7 +1409,6 @@ async function abrirDenuncia(r) {
   });
 }
 
-/* ---------- Perfis de animais (cadastro no servidor) ---------- */
 const formularioPet = (p = {}) => `
   <label class="foto-envio" id="area-foto-pet">${p.fotoUrl ? `<img src="${p.fotoUrl}" alt="Foto de ${esc(p.nome)}">` : ''}${ico.camera}<b>Foto principal</b><span>Uma foto nítida, de corpo inteiro, ajuda o reconhecimento.</span>
     <input type="file" accept="image/*" id="foto-pet"></label>
@@ -1569,7 +1535,6 @@ ROTAS.pet = async (args, params, ainda) => {
   };
 };
 
-/* ---------- Meu painel ---------- */
 function linkDoAviso(n) {
   if (n.conversaId) return '#/conversas/' + n.conversaId;
   if (n.matchId && n.relatoId) return '#/buscar/' + n.relatoId;
@@ -1714,7 +1679,6 @@ ROTAS.painel = async (args, params, ainda) => {
   }).join('') : `<p class="suave pequeno">Você ainda não registrou nada.</p><a class="btn mini" href="#/relatar">Fazer um relato</a>`;
 };
 
-/* ---------- Mensagens ---------- */
 function itemConversa(c) {
   return `<a class="conversa-item" href="#/conversas/${c.id}">
     ${c.fotoUrl ? `<img src="${c.fotoUrl}" alt="">` : `<span class="sem-foto">${ico.pata}</span>`}
@@ -1787,7 +1751,6 @@ ROTAS.conversas = async (args, params, ainda) => {
   };
 };
 
-/* ---------- Conquistas ---------- */
 ROTAS.conquistas = async (args, params, ainda) => {
   const u = estado.usuario;
   const [p, ranking] = await Promise.all([progresso(true), api('/api/conquistas/ranking')]);
@@ -1831,7 +1794,6 @@ ROTAS.conquistas = async (args, params, ainda) => {
         <b>${esc(m.nome)}</b><p>${esc(m.descricao)}</p>${!m.conquistada && m.meta > 1 ? `<div class="barra fina azul"><i style="width:${100 * m.atual / m.meta}%"></i></div>` : ''}</div>`).join('')}</div></section>`;
 };
 
-/* ---------- Administração e moderação ---------- */
 ROTAS.admin = async () => {
   const tela = moldura({secao: 'admin', titulo: 'Administração', subtitulo: 'Moderação da comunidade', logo: ico.escudo, largo: true});
   if (!estado.usuario.moderador) {

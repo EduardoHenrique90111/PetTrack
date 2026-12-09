@@ -12,12 +12,10 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Guardado cifrado (AES-GCM); veja {@link CifraEmail}. */
     @Convert(converter = EmailCifrado.class)
     @Column(nullable = false, length = 512)
     private String email;
 
-    /** Índice cego do e-mail, usado para buscar a conta sem decifrar a tabela. */
     @Column(name = "email_hash", nullable = false, length = 64)
     private String emailHash;
 
@@ -30,7 +28,6 @@ public class Usuario {
     @Column(length = 30)
     private String tema;
 
-    /** Hash PBKDF2 da senha (null = conta ainda sem senha). */
     @Column(name = "senha_hash", length = 200)
     private String senhaHash;
 
@@ -40,7 +37,6 @@ public class Usuario {
     @Column(name = "senha_bloqueada_ate")
     private Instant senhaBloqueadaAte;
 
-    /** Nome da foto de perfil na tabela foto (null = sem foto). */
     @Column(length = 80)
     private String foto;
 
@@ -100,7 +96,6 @@ public class Usuario {
     public Instant getSenhaBloqueadaAte() { return senhaBloqueadaAte; }
     public void setSenhaBloqueadaAte(Instant senhaBloqueadaAte) { this.senhaBloqueadaAte = senhaBloqueadaAte; }
     public void setFoto(String foto) { this.foto = foto; }
-    /** Endereço da foto de perfil, com a versão no fim para o navegador poder guardar em cache. */
     public String fotoUrl() { return foto == null ? null : "/api/usuarios/" + id + "/foto?v=" + foto.replaceAll("[^a-z0-9]", "").substring(6, 14); }
     public void setTema(String tema) { this.tema = tema; }
     public Papel getPapel() { return papel; }

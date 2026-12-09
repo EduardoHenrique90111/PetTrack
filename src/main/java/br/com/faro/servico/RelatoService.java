@@ -101,7 +101,6 @@ public class RelatoService {
         Geo.Caixa cx = Geo.caixa(r.getLatitude(), r.getLongitude(), raioBusca);
         List<PerfilRelato> candidatos = relatos.buscarAtivosNaCaixa(r.getTipo().oposto(),
                 cx.latMin(), cx.latMax(), cx.lonMin(), cx.lonMax()).stream()
-                // Não compara a pessoa com ela mesma (ex.: quem perdeu e depois registrou um avistamento).
                 .filter(c -> r.getUsuarioId() == null || !r.getUsuarioId().equals(c.getUsuarioId()))
                 .map(PerfilRelato::de).toList();
 
@@ -149,10 +148,6 @@ public class RelatoService {
                 : relatos.findTop50ByTipoAndStatusOrderByCriadoEmDesc(tipo, StatusRelato.ATIVO);
     }
 
-    /**
-     * Relatos cujo ponto PÚBLICO cai na área pedida. Filtrar pelo ponto real permitiria descobrir
-     * o local exato de um relato privado pedindo caixinhas cada vez menores.
-     */
     public List<Relato> naArea(double latMin, double latMax, double lonMin, double lonMax, int limite) {
         int max = Math.max(1, Math.min(limite, 300));
         double margemLat = Math.toDegrees(Geo.CELULA_PRIVADA_METROS / 1000.0 / Geo.RAIO_TERRA_KM);

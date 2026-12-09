@@ -12,7 +12,6 @@ public class Notificacao {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** E-mail do destinatário, guardado cifrado. */
     @Convert(converter = EmailCifrado.class)
     @Column(nullable = false, length = 512)
     private String contato;

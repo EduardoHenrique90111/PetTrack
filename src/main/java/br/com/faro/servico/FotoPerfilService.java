@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.util.NoSuchElementException;
 
-/** Foto de perfil das contas: guardada no banco, quadrada, sem metadados (GPS, aparelho). */
 @Service
 public class FotoPerfilService {
     static final int LADO = 320;

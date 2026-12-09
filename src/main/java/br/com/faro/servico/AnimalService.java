@@ -55,7 +55,6 @@ public class AnimalService {
         if (foto != null && foto.length > 0) {
             String antiga = a.getCaminhoFoto();
             a.setCaminhoFoto(fotos.salvar(foto).nome());
-            // Os alertas guardam uma cópia própria da foto, então a antiga do pet pode sair.
             fotos.apagar(antiga);
         }
         return a;

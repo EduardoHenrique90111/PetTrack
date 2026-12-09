@@ -8,11 +8,6 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Locale;
 
-/**
- * Senhas das contas: guardadas só como hash PBKDF2-HMAC-SHA256 com sal aleatório.
- * Formato: pbkdf2-sha256$iteracoes$sal$hash (Base64). O número de iterações fica no texto,
- * então dá para aumentar no futuro sem invalidar as senhas antigas.
- */
 public final class Senhas {
     static final int ITERACOES = 100_000;
     private static final int TAM_SAL = 16;
@@ -20,7 +15,6 @@ public final class Senhas {
     public static final int MINIMO = 8;
     public static final int MAXIMO = 128;
     private static final SecureRandom ALEATORIO = new SecureRandom();
-    /** Usado para gastar o mesmo tempo quando a conta não existe (não revela quais e-mails têm conta). */
     private static final String FICTICIA = gerar("senha-ficticia-para-tempo-constante");
 
     private Senhas() {}
@@ -51,7 +45,6 @@ public final class Senhas {
         }
     }
 
-    /** Regras mínimas: 8 a 128 caracteres, com letra e número, e diferente do e-mail. */
     public static void validar(String senha, String email) {
         if (senha == null || senha.length() < MINIMO) {
             throw new IllegalArgumentException("A senha precisa ter pelo menos " + MINIMO + " caracteres.");

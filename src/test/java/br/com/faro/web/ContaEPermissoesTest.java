@@ -73,7 +73,6 @@ class ContaEPermissoesTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.usuario.temSenha").value(true));
 
-        // Cadastrar de novo o mesmo e-mail não é permitido.
         mvc.perform(post("/api/auth/codigo").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"nome\":\"Outra\",\"proposito\":\"cadastro\"}"))
                 .andExpect(status().isConflict());
@@ -88,7 +87,6 @@ class ContaEPermissoesTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("E-mail ou senha incorretos")));
 
-        // 5 senhas erradas seguidas bloqueiam a conta por 15 minutos, mesmo com a senha certa.
         for (int i = 0; i < 4; i++) {
             mvc.perform(post("/api/auth/entrar").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"email\":\"" + email + "\",\"senha\":\"errada123\"}")).andExpect(status().isBadRequest());
@@ -98,7 +96,6 @@ class ContaEPermissoesTest {
         mvc.perform(post("/api/auth/entrar").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"senha\":\"gatos2026\"}")).andExpect(status().isTooManyRequests());
 
-        // "Esqueci minha senha": código no e-mail + senha nova libera a conta.
         jdbc.update("UPDATE codigo_acesso SET criado_em = criado_em - INTERVAL '2' MINUTE");
         mvc.perform(post("/api/auth/codigo").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email + "\",\"proposito\":\"senha\"}"))
@@ -112,7 +109,6 @@ class ContaEPermissoesTest {
         mvc.perform(post("/api/auth/entrar").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"senha\":\"cachorros77\"}")).andExpect(status().isOk());
 
-        // Pedir "esqueci minha senha" para um e-mail sem conta responde igual e não cria conta.
         mvc.perform(post("/api/auth/codigo").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"sem.conta@exemplo.com\",\"proposito\":\"senha\"}"))
                 .andExpect(status().isOk());
@@ -331,7 +327,6 @@ class ContaEPermissoesTest {
                 .andReturn().getResponse().getContentAsString();
         long alertaId = json.readTree(alerta).at("/relato/id").asLong();
 
-        // O mesmo pet não ganha um segundo alerta aberto.
         mvc.perform(multipart("/api/relatos").header(AUTH, auth("tutor.pet@exemplo.com"))
                         .param("tipo", "PERDIDO").param("animalId", "" + animalId)
                         .param("latitude", "-23.59").param("longitude", "-46.63"))

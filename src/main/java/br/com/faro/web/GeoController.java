@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
 import java.util.List;
 
-/** Busca de endereços do mapa. Passa pelo servidor para usar cache e respeitar os limites dos serviços. */
 @RestController
 @RequestMapping("/api/geo")
 public class GeoController {
@@ -22,7 +21,6 @@ public class GeoController {
         this.enderecos = enderecos;
     }
 
-    /** Sugestões enquanto a pessoa digita. */
     @GetMapping("/sugestoes")
     public ResponseEntity<List<Lugar>> sugestoes(@RequestParam String q,
                                                  @RequestParam(required = false) Double lat,
@@ -31,7 +29,6 @@ public class GeoController {
         return comCache(enderecos.sugerir(q, valida(lat, 90), valida(lon, 180)));
     }
 
-    /** Busca completa: rua e número, CEP, bairro, cidade ou nome de lugar. */
     @GetMapping("/buscar")
     public ResponseEntity<List<Lugar>> buscar(@RequestParam String q,
                                               @RequestParam(required = false) Double lat,
@@ -40,7 +37,6 @@ public class GeoController {
         return comCache(enderecos.buscar(q, valida(lat, 90), valida(lon, 180)));
     }
 
-    /** Endereço aproximado de um ponto marcado no mapa (204 se não souber). */
     @GetMapping("/endereco")
     public ResponseEntity<Lugar> endereco(@RequestParam double lat, @RequestParam double lon) {
         if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new IllegalArgumentException("Coordenadas inválidas.");

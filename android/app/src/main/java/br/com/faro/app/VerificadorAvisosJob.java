@@ -44,8 +44,6 @@ public class VerificadorAvisosJob extends JobService {
         if (!Preferencias.conectado(c)) return;
         JSONArray avisos = new JSONArray(new ApiCliente(c).get("/api/notificacoes"));
         long ultimo = Preferencias.ultimoAvisoVisto(c), maior = ultimo;
-        // Na primeira verificação depois de entrar, só anota onde parou: antes o celular mostrava
-        // de uma vez todos os avisos antigos da conta.
         boolean primeira = ultimo <= 0;
         for (int i = 0; i < avisos.length(); i++) {
             JSONObject a = avisos.getJSONObject(i);

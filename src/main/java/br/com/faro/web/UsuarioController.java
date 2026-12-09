@@ -50,7 +50,6 @@ public class UsuarioController {
         return UsuarioDto.de(fotos.remover(u.getId()));
     }
 
-    /** Fotos de perfil só aparecem para quem está logado (ranking, conversas). */
     @GetMapping("/{id}/foto")
     public ResponseEntity<byte[]> foto(@Logado Usuario quemVe, @PathVariable Long id) throws IOException {
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG)

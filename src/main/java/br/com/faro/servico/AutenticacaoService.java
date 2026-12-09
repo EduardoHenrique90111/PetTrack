@@ -29,7 +29,6 @@ public class AutenticacaoService {
     static final Duration BLOQUEIO_SENHA = Duration.ofMinutes(15);
     static final String SENHA_ERRADA = "E-mail ou senha incorretos. Se você entrava só com código, use \"Esqueci minha senha\" para criar uma.";
 
-    /** Para que o código é pedido: criar conta, redefinir a senha ou (sem valor) entrar só com o código. */
     public enum Proposito { CADASTRO, SENHA, ACESSO;
         static Proposito de(String s) {
             if (s == null || s.isBlank()) return ACESSO;
@@ -88,7 +87,6 @@ public class AutenticacaoService {
             throw new Conflito("Já existe uma conta com este e-mail. Entre com sua senha ou use \"Esqueci minha senha\".");
         }
         if (proposito == Proposito.SENHA && existente.filter(Usuario::isEmailVerificado).isEmpty()) {
-            // Não conta para ninguém se o e-mail tem conta: responde igual, mas não envia nada.
             return new Pedido(email, MINUTOS_CODIGO, !envio.configurado(), (int) ESPERA_REENVIO.getSeconds());
         }
         Usuario u = existente.orElseGet(() -> usuarios.save(new Usuario(email)));
@@ -120,10 +118,6 @@ public class AutenticacaoService {
         return verificar(emailBruto, codigoBruto, null);
     }
 
-    /**
-     * Confere o código do e-mail. Com {@code novaSenha}, também cria ou troca a senha da conta
-     * (cadastro e "esqueci minha senha"); ao trocar uma senha, as outras sessões abertas são encerradas.
-     */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public Acesso verificar(String emailBruto, String codigoBruto, String novaSenha) {
         String email = normalizar(emailBruto);
@@ -162,7 +156,6 @@ public class AutenticacaoService {
         return abrirSessao(u, novo);
     }
 
-    /** Entrar com e-mail e senha. Depois de 5 erros seguidos, a conta fica 15 minutos sem aceitar senha. */
     @Transactional(noRollbackFor = {IllegalArgumentException.class, MuitasTentativas.class})
     public Acesso entrar(String emailBruto, String senha) {
         String email;
@@ -198,7 +191,6 @@ public class AutenticacaoService {
         return abrirSessao(u, false);
     }
 
-    /** Criar (contas antigas, sem senha) ou trocar a senha estando logado. */
     @Transactional
     public Usuario definirSenha(Long usuarioId, String senhaAtual, String novaSenha) {
         Usuario u = usuarios.findById(usuarioId).orElseThrow(() -> new NoSuchElementException("Conta não encontrada"));

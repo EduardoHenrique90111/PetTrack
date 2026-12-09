@@ -1,4 +1,3 @@
-"""Transforma falhas do Maven, do Surefire ou do teste de navegador em anotações do GitHub Actions."""
 import pathlib
 import re
 import sys
