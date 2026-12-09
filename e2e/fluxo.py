@@ -200,6 +200,13 @@ def main():
 
         passo("Conquistas e ranking do bairro")
         pm.goto(BASE + "/#/conquistas")
+        expect(pm.get_by_text("Ranking geral")).to_be_visible()
+        pm.goto(BASE + "/#/painel")
+        pm.fill("#f-perfil input[name=bairro]", "Vila Mariana")
+        with pm.expect_response(lambda r: r.url.endswith("/api/usuarios/eu") and r.request.method == "PUT") as resposta:
+            pm.click("#f-perfil button")
+        assert resposta.value.ok, resposta.value.status
+        pm.goto(BASE + "/#/conquistas")
         expect(pm.get_by_text("Níveis, experiência e conquistas")).to_be_visible()
         expect(pm.get_by_text("Ranking de Vila Mariana")).to_be_visible()
         expect(pm.locator(".ranking .eu")).to_have_count(1)
