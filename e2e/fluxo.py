@@ -53,13 +53,17 @@ def vigiar(page, quem):
     page.on("pageerror", lambda e: erros_console.append(f"[{quem}] página: {e} | {(e.stack or '')[:600]}"))
 
 
-def criar_conta(page, nome, bairro, email):
+SENHA = "senhaTeste123"
+
+
+def criar_conta(page, nome, email):
     page.goto(BASE + "/#/entrar")
-    page.get_by_role("button", name="Criar conta").click()
+    page.click(".abas button[data-modo=criar]")
     page.fill("input[name=nome]", nome)
-    page.fill("input[name=bairro]", bairro)
     page.fill("input[name=email]", email)
-    page.get_by_role("button", name="Enviar código por e-mail").click()
+    page.fill("input[name=senha]", SENHA)
+    page.fill("input[name=confirmar]", SENHA)
+    page.click("#enviar")
     expect(page.get_by_text("Confirme que é você")).to_be_visible()
     expect(page.get_by_text("Modo de teste")).to_be_visible()
     capturar(page, "02-codigo")
@@ -94,8 +98,8 @@ def main():
         pm.goto(BASE + "/#/painel")
         expect(pm).to_have_url(re.compile(r"#/entrar"))
 
-        passo("Mariana cria conta com código por e-mail")
-        criar_conta(pm, "Mariana Silva", "Vila Mariana", "mariana@exemplo.com")
+        passo("Mariana cria conta com senha e confirma o e-mail pelo código")
+        criar_conta(pm, "Mariana Silva", "mariana@exemplo.com")
         capturar(pm, "03-painel")
 
         passo("Código errado é recusado")
@@ -131,7 +135,7 @@ def main():
         id_perdido = int(pm.url.rsplit("/", 1)[1])
 
         passo("Lucas (celular) cria conta e registra animal encontrado")
-        criar_conta(pl, "Lucas Ferreira", "Vila Mariana", "lucas@exemplo.com")
+        criar_conta(pl, "Lucas Ferreira", "lucas@exemplo.com")
         pl.goto(BASE + "/#/relatar/encontrado")
         pl.set_input_files("#foto", foto_thor)
         marcar_no_mapa(pl, "#mapa-relato")
@@ -214,6 +218,17 @@ def main():
         expect(pm).to_have_url(re.compile(r"#/inicio"))
         pm.goto(BASE + "/#/pet")
         expect(pm).to_have_url(re.compile(r"#/entrar"))
+
+        passo("Senha errada é recusada")
+        pm.fill("input[name=email]", "mariana@exemplo.com")
+        pm.fill("input[name=senha]", "senhaErrada999")
+        pm.click("#enviar")
+        expect(pm.get_by_text("E-mail ou senha incorretos")).to_be_visible()
+
+        passo("Mariana entra de novo só com e-mail e senha")
+        pm.fill("input[name=senha]", SENHA)
+        pm.click("#enviar")
+        expect(pm).to_have_url(re.compile(r"#/pet"), timeout=10000)
 
         navegador.close()
 
